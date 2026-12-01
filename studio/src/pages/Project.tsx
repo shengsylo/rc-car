@@ -7,12 +7,18 @@ import { Wiring } from '../project/Wiring';
 import { Timeline } from '../project/Timeline';
 import { Inspector } from '../project/Inspector';
 import { Explainer } from '../project/Explainer';
+import { useLayout, Splitter, useDrag, resetLayout } from '../layout';
 
 export function Project() {
   const projects = useStore(s => s.st!.projects);
   const { id, doc, tool, gizmo, dirty, past, future, set } = useP();
   const [shell, setShell] = useState(true);
   const [dims, setDims] = useState(false);
+  const L = useLayout();
+  const viewsRef = React.useRef<HTMLDivElement>(null);
+  const inspDrag = useDrag(() => useLayout.getState().inspW, v => L.set({ inspW: v }), 0, 900);
+  const tlDrag = useDrag(() => useLayout.getState().tlH, v => L.set({ tlH: v }), 0, 600);
+  const splitDrag = useDrag(() => useLayout.getState().split * (viewsRef.current?.clientWidth || 1000), v => L.set({ split: v / (viewsRef.current?.clientWidth || 1000) }), 120, 4000);
   const [split, setSplit] = useState<'both' | '3d' | '2d' | 'ex'>('both');
   useEffect(() => {
     if (id) return;
@@ -65,15 +71,19 @@ export function Project() {
         <div className="seg">{([['both', '3D + 接线'], ['3d', '3D'], ['2d', '接线'], ['ex', '▶ 动画示意']] as const).map(([v, l]) => <button key={v} className={split === v ? 'on' : ''} onClick={() => setSplit(v)}>{l}</button>)}</div>
         <label className="check small"><input type="checkbox" checked={shell} onChange={e => setShell(e.target.checked)} />车壳</label>
         <label className="check small"><input type="checkbox" checked={dims} onChange={e => setDims(e.target.checked)} />全部尺寸</label>
+        <button className="ghost xs" title="面板大小回到默认" onClick={resetLayout}>重置面板</button>
         <span className="grow" />
         <span className={'mono small ' + (dirty ? 'dim' : 'okc')}>{dirty ? '未保存…' : '已保存'}</span>
       </div>
-      {doc ? <div className={'pbody' + (split === 'ex' ? ' exmode' : '')}>
-        <div className={'views ' + split}>
+      {doc ? <div className={'pbody' + (split === 'ex' ? ' exmode' : '')} style={split === 'ex' ? undefined : { gridTemplateColumns: `minmax(0,1fr) 6px ${L.inspW}px`, gridTemplateRows: `minmax(0,1fr) 6px ${L.tlH}px` }}>
+        <div ref={viewsRef} className={'views ' + split} style={split === 'both' ? { gridTemplateColumns: `${Math.round(L.split * 1000) / 10}% 6px minmax(0,1fr)` } : undefined}>
           {split === 'ex' ? <div className="pane"><Explainer /></div> : <>
           {split !== '2d' && <div className="pane"><div className="pane-t">3D 布局</div><View3D showShell={shell} showDims={dims} /></div>}
+          {split === 'both' && <Splitter dir="x" {...splitDrag} onDouble={() => L.set({ split: 0.5 })} title="拖动调整 3D / 接线图 · 双击对半" />}
           {split !== '3d' && <div className="pane"><div className="pane-t">接线图（俯视 · 真实尺寸）</div><Wiring /></div>}</>}
         </div>
+        {split !== 'ex' && <Splitter dir="y" onStart={tlDrag.onStart} onMove={d => tlDrag.onMove(-d)} onDouble={() => L.set({ tlH: L.tlH < 40 ? 150 : 0 })} title="拖动调整时间轴高度 · 双击收起/展开" />}
+        {split !== 'ex' && <Splitter dir="x" onStart={inspDrag.onStart} onMove={d => inspDrag.onMove(-d)} onDouble={() => L.set({ inspW: L.inspW < 40 ? 320 : 0 })} title="拖动调整右边面板宽度 · 双击收起/展开" />}
         <Inspector />
         <Timeline />
       </div> : <div className="empty">加载中…</div>}

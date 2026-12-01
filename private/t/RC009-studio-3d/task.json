@@ -74,7 +74,8 @@
     "tools/gen_projects.py",
     "lib/projects.js",
     "studio/src/project/models.ts",
-    "studio/src/project/Explainer.tsx"
+    "studio/src/project/Explainer.tsx",
+    "studio/src/layout.tsx"
   ],
   "log": [
     {
@@ -88,6 +89,10 @@
     {
       "at": "2026-11-17",
       "text": "加「▶ 动画示意」：「你开，车动。」讲解图。零件用 3D 模型渲染成俯视图，彩色导线自动走线，电流亮点按信号流动（油门 PWM、舵机脉冲、电机电流、电源/地），电机轴和舵机臂会动；右边接线图例 + LIVE 面板（油门/转向/电流/电池/速度/状态），可播放时间轴或 WASD 自己开，可全屏。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "所有面板可以拖：左边导航、3D / 接线图中间、右边面板、下面时间轴、动画示意右边栏；双击分隔线收起/展开，「重置面板」回默认，大小记在浏览器里。"
     }
   ]
 }

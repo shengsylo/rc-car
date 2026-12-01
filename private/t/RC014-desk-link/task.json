@@ -1,0 +1,59 @@
+{
+  "id": "RC014",
+  "title": "情侣桌面小屏 × LotionHub",
+  "status": "active",
+  "created": "2026-12-01",
+  "summary": "两台一样的桌面触摸小屏（一台我的、一台放他办公室），只连 LotionHub：点一下，对方 1 秒内亮。",
+  "problem": "要在 LotionHub 上开 API 才能连；LotionHub 由另一个团队审核。",
+  "idea": "设备 ↔ LotionHub（WSS 443），设备令牌 + 配对码认领 + link；固件和硬件在 RC Studio 做（型号 `desk-s3`、项目 `desk-link`）。",
+  "proof": [],
+  "solution": "方案文件（给 LotionHub 团队审核）：https://claude.ai/artifact/6Jo2xSyU5zPQ7Y8pR68E5p",
+  "path": [
+    {
+      "step": "写连接方案给 LotionHub 团队",
+      "status": "done"
+    },
+    {
+      "step": "owner 选屏幕：1.69 寸 or 2.8 寸电容屏",
+      "status": "todo"
+    },
+    {
+      "step": "LotionHub 开沙盒 + 给 Claude 限定权限的 key",
+      "status": "todo"
+    },
+    {
+      "step": "RC Studio 加 desk-s3 型号 + desk-link 项目 + 零件 3D",
+      "status": "todo"
+    },
+    {
+      "step": "阶段 1 固件：想你 / 短句 / 已读 / 勿扰 / 断线补收 / 配网热点",
+      "status": "todo"
+    }
+  ],
+  "issues": [
+    {
+      "text": "他办公室 WiFi 如果要网页登录或企业账号（WPA2-Enterprise），要用手机热点或随身路由器，先问清楚。",
+      "severity": "med",
+      "open": true
+    }
+  ],
+  "data": [
+    {
+      "k": "候选 1",
+      "v": "Waveshare ESP32-S3-Touch-LCD-1.69，US$21.99",
+      "note": "电容触摸、蜂鸣器、电池座"
+    },
+    {
+      "k": "候选 2",
+      "v": "Waveshare ESP32-S3-Touch-LCD-2.8，US$19.99–25.99",
+      "note": "电容 5 点触摸"
+    }
+  ],
+  "files": [],
+  "log": [
+    {
+      "at": "2026-12-01",
+      "text": "owner 提出新项目：送对象的桌面小屏，后台用 LotionHub。方案文件写好，等审核和选屏。"
+    }
+  ]
+}

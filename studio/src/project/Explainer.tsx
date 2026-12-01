@@ -7,6 +7,7 @@ import { buildModel } from './models';
 import { nets } from './erc';
 import { sample } from './anim';
 import type { Doc, Lib, LibPart, Part, Wire, PinDef } from './model';
+import { useLayout, Splitter, useDrag } from '../layout';
 
 const K = 9;              // 示意图比例：像素/毫米
 const W = 1500, H = 1000; // 画布
@@ -124,6 +125,8 @@ export function Explainer() {
   const dashRefs = useRef<Map<string, SVGPathElement>>(new Map());
   const offs = useRef<Map<string, number>>(new Map());
   const placed = useMemo(() => doc ? layout(doc, lib) : [], [doc?.parts, lib]);
+  const LY = useLayout();
+  const exDrag = useDrag(() => useLayout.getState().exW, v => LY.set({ exW: v }), 0, 800);
   const N = useMemo(() => doc ? nets(doc, lib) : null, [doc, lib]);
 
   // 键盘开车（W/S 或 ↑/↓ 油门，A/D 或 ←/→ 转向）
@@ -202,7 +205,7 @@ export function Explainer() {
   const servoUs = Math.round(1500 + L.steer * 400);
   void tick;
   return (
-    <div className="explainer">
+    <div className="explainer" style={{ gridTemplateColumns: `minmax(0,1fr) 6px ${LY.exW}px` }}>
       <svg viewBox={vb.join(' ')} className="ex-svg" preserveAspectRatio="xMidYMid meet">
         <defs>
           <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
@@ -251,6 +254,7 @@ export function Explainer() {
             <circle r={6} /><g transform={`rotate(${ang})`}><rect x={-3} y={-34} width={6} height={36} rx={3} /></g>
             <text y={24} textAnchor="middle" className="ex-tip">{servoUs} µs</text></g>; })()}
       </svg>
+      <Splitter dir="x" onStart={exDrag.onStart} onMove={d => exDrag.onMove(-d)} onDouble={() => LY.set({ exW: LY.exW < 40 ? 300 : 0 })} title="拖动调整右边面板 · 双击收起/展开" />
       <aside className="ex-side">
         <div className="ex-card">
           <h4>接线</h4>
