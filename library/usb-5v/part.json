@@ -1,0 +1,33 @@
+{
+ "name": "USB 5V 电源（充电头 / 电脑）",
+ "kind": "power",
+ "size": [
+  25,
+  25,
+  22
+ ],
+ "color": "#f2f2f2",
+ "model": "usbpower",
+ "verified": false,
+ "pins": [
+  {
+   "id": "5V",
+   "x": -2,
+   "y": -12.5,
+   "type": "power_src",
+   "v": [
+    4.75,
+    5.25
+   ]
+  },
+  {
+   "id": "GND",
+   "x": 2,
+   "y": -12.5,
+   "type": "gnd"
+  }
+ ],
+ "maxA": 2,
+ "note": "赛道屏插在墙上的 USB 充电头上就行。",
+ "shape": "box"
+}

@@ -28,7 +28,7 @@ function readTargets() { try { return JSON.parse(fs.readFileSync(path.join(__dir
 function latestBuildFor(c) {
   if (!c || !c.soc) return null;
   const T = readTargets();
-  return BUILDS.list().find(b => T[b.target] && T[b.target].soc === c.soc) || null;
+  return BUILDS.list().find(b => T[b.target] && T[b.target].soc === c.soc && (T[b.target].role || 'car') === 'car') || null;
 }
 // 一次性固件下载令牌：车 OTA 时才发，2 分钟过期（固件里虽然不再有密码，也不让外人随便下载）
 const otaTokens = new Map();   // token -> { file, exp }
@@ -689,12 +689,18 @@ wssUi.on('connection', (ws, req) => {
   send(ws, { t: 'state', cars: [...cars.values()].map(carSummary) });
 });
 
+// 赛道屏信息（RC Studio「设备」页显示）
+function pitList() {
+  return [...pits].map(p => ({ ip: (p._info && p._info.ip) || '', fw: (p._info && p._info.fw) || '旧固件', soc: (p._info && p._info.soc) || '', mac: (p._info && p._info.mac) || '', since: (p._info && p._info.since) || null, online: p.readyState === 1 }));
+}
 wssPit.on('connection', (ws, req) => {
   pits.add(ws);
+  ws._info = { ip: String(req.socket.remoteAddress || '').replace('::ffff:', ''), since: Date.now() };
   console.log(`[${new Date().toLocaleTimeString()}] 维修站屏幕已连接 ${req.socket.remoteAddress}`);
   send(ws, { t: 'pe', id: 0, type: 'hello', msg: 'server ok' });
   ws.on('message', buf => {
     let m; try { m = JSON.parse(buf); } catch { return; }
+    if (m.t === 'hello') { Object.assign(ws._info, { fw: String(m.fw || '').slice(0, 12), soc: String(m.soc || '').slice(0, 12), mac: String(m.mac || '').slice(0, 20) }); return; }
     if (m.t === 'stop') pitStop(cars.get(Number(m.car)), '维修站');
     else if (m.t === 'allstop') { for (const c of cars.values()) pitStop(c, '维修站 全部停车'); }
     else if (m.t === 'ping') send(ws, { t: 'pong', ts: m.ts });
@@ -769,7 +775,7 @@ const wantDrive = process.argv.includes('--drive') || process.env.RC_DRIVE === '
 console.log('\n RC 服务器');
 if (process.env.RC_NO_ADMIN !== '1') {
   require('./admin').start({
-    cars, clients, carSummary, send, toUis, broadcastState, diag, logEvent, startOta, lanIps,
+    cars, clients, carSummary, send, toUis, broadcastState, diag, logEvent, startOta, lanIps, pitList,
     PORT, secrets: SECRETS, saveSecrets: () => secrets.save(SECRETS), FW_DIR,
     drive: { start: startDrive, stop: stopDrive, status: driveStatus },
   });

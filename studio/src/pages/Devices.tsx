@@ -21,6 +21,22 @@ export function Devices() {
       </section>
 
       <section>
+        <h2>赛道屏 <span className="count">{(st.pits || []).length}</span></h2>
+        {(st.pits || []).length === 0 ? <div className="card empty-card">赛道屏（ESP32 + 2.4 寸触摸屏）没连上。要先开驾驶服务器；第一次装：USB 插屏幕那块板，下面型号选「赛道屏」→ 一键装。</div> :
+          <div className="grid">{(st.pits || []).map((p, i) => (
+            <div key={i} className="card car">
+              <div className="car-top"><span className="carno">PIT</span><span className="tag done">在线</span></div>
+              <dl className="kv">
+                <dt>固件</dt><dd className="mono">{p.fw}</dd>
+                <dt>芯片</dt><dd className="mono">{p.soc || '–'}</dd>
+                <dt>IP</dt><dd className="mono">{p.ip}</dd>
+                <dt>连上</dt><dd className="mono">{p.since ? new Date(p.since).toLocaleTimeString() : '–'}</dd>
+              </dl>
+              {p.fw === '旧固件' && <div className="warn small">旧固件（WiFi 写死在里面）：USB 插上用「一键装」换成新版</div>}
+            </div>))}</div>}
+      </section>
+
+      <section>
         <h2>USB 串口 <span className="count">{st.ports.length}</span> <button className="ghost xs" onClick={() => act('scan')}>重新扫描</button></h2>
         {st.portsError && <div className="card warn">{st.portsError}：flash.sh 第一次跑会自动装 arduino-cli（或 <code>brew install arduino-cli</code>）。</div>}
         {!st.serialOk && <div className="card warn">串口库没装，不能配网/看串口：在 rc-car 文件夹跑 <code>npm install</code>。</div>}
@@ -70,6 +86,7 @@ function PortCard({ p }: { p: Port }) {
   const [target, setTarget] = useState(guessT);
   const [car, setCar] = useState(String(Math.max(0, ...st.cars.map(c => c.id)) + 1));
   const latest = st.builds.find(b => b.target === target);
+  const isPit = st.targets[target]?.role === 'pit';
   const monitoring = st.monitors.includes(p.address);
   const busy = st.jobs.some(j => j.state === 'running' && j.title.includes(p.address));
   const [cmd, setCmd] = useState('');
@@ -82,11 +99,11 @@ function PortCard({ p }: { p: Port }) {
       <div className="small dim">{p.board || p.guess || '不认识的板子'} {p.vid && <span className="mono">{p.vid}:{p.pid}</span>}</div>
       <div className="form">
         <label>型号<select value={target} onChange={e => setTarget(e.target.value)}>{Object.entries(st.targets).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}</select></label>
-        <label>车号<input type="number" min={1} max={99} value={car} onChange={e => setCar(e.target.value)} /></label>
+        {!isPit && <label>车号<input type="number" min={1} max={99} value={car} onChange={e => setCar(e.target.value)} /></label>}
       </div>
       {noWifi && <div className="warn small">先去「设置」填 WiFi，配网要用</div>}
       <div className="row wrap">
-        <button className="primary" disabled={busy || noWifi} onClick={() => act('setup', { target, port: p.address, car: Number(car) })}>一键装车</button>
+        <button className="primary" disabled={busy || noWifi} onClick={() => act('setup', { target, port: p.address, car: Number(car) })}>{isPit ? '一键装赛道屏' : '一键装车'}</button>
         <button className="ghost" disabled={busy || !latest} title={latest ? latest.id : '先编译'} onClick={() => act('flash', { build: latest!.id, port: p.address })}>只刷机{latest ? ` ${latest.version}+` : ''}</button>
         <button className="ghost" disabled={busy || noWifi} onClick={() => act('provision', { port: p.address, car: Number(car) })}>只配网</button>
         <button className="ghost" disabled={busy} onClick={() => act('info', { port: p.address })}>读车信息</button>

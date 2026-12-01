@@ -130,6 +130,21 @@ part("wheel-34", name="N20 橡胶轮 Ø34", kind="wheel", size=[12, 34, 34], sha
 part("switch", name="拨动开关", kind="io", size=[8.5, 4, 4], color="#777", model="switch", verified=False,
      pins=[{"id": "IN", "x": -2.54, "y": 0, "type": "pass"}, {"id": "OUT", "x": 2.54, "y": 0, "type": "pass"}], note="串在电池正极。")
 
+# ---------- 2.4" SPI 触摸屏（ST7789/ILI9341 + XPT2046，赛道屏用）----------
+# 常见红板：77.18 × 42.72mm，14 针排针在一条短边（横放时在右边），背面 SD 卡座
+tftpins = col(["VCC", "GND", "CS", "RESET", "DC", "SDI", "SCK", "LED", "SDO", "T_CLK", "T_CS", "T_DIN", "T_DO", "T_IRQ"], 35.5, 16.51, 2.54)
+tt = {"VCC": {"type": "power_in", "v": [3.3, 5.5]}, "GND": {"type": "gnd"}, "LED": {"type": "power_in", "v": [3.3, 5.5], "note": "背光"},
+      "CS": {"type": "logic_in", "v": [0, 3.3]}, "RESET": {"type": "logic_in", "v": [0, 3.3]}, "DC": {"type": "logic_in", "v": [0, 3.3]},
+      "SDI": {"type": "logic_in", "v": [0, 3.3], "note": "MOSI"}, "SCK": {"type": "logic_in", "v": [0, 3.3]}, "SDO": {"type": "logic_out", "v": [0, 3.3], "note": "MISO"},
+      "T_CLK": {"type": "logic_in", "v": [0, 3.3]}, "T_CS": {"type": "logic_in", "v": [0, 3.3]}, "T_DIN": {"type": "logic_in", "v": [0, 3.3]},
+      "T_DO": {"type": "logic_out", "v": [0, 3.3]}, "T_IRQ": {"type": "logic_out", "v": [0, 3.3]}}
+for p in tftpins: p.update(tt[p["id"]])
+part("tft-24-touch", name="2.4\" SPI 触摸屏 240×320（ST7789 + XPT2046）", kind="display", size=[77.18, 42.72, 6], color="#c62828", model="tft24", pinZ=1.6,
+     pins=tftpins, drawmA=90, verified=False, weight=17, note="信号都是 3.3V，跟 ESP32 直接接。触摸和屏幕共用 SPI（SCK/MOSI/MISO）。尺寸是常见红板的数据，到货量。")
+part("usb-5v", name="USB 5V 电源（充电头 / 电脑）", kind="power", size=[25, 25, 22], color="#f2f2f2", model="usbpower", verified=False,
+     pins=[{"id": "5V", "x": -2, "y": -12.5, "type": "power_src", "v": [4.75, 5.25]}, {"id": "GND", "x": 2, "y": -12.5, "type": "gnd"}], maxA=2,
+     note="赛道屏插在墙上的 USB 充电头上就行。")
+
 part("dc-motor-130", name="130 有刷电机（红车）", kind="motor", size=[20, 25, 15], shape="motor", model="m130", color="#aaa", verified=False,
      pins=[{"id": "M+", "x": -3, "y": -12, "type": "motor_in"}, {"id": "M-", "x": 3, "y": -12, "type": "motor_in"}], stallA=2)
 

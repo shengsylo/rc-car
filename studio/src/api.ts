@@ -42,6 +42,7 @@ export function connect() {
       case 'ports': if (s.st) s.set({ st: { ...s.st, ports: m.ports } }); break;
       case 'cars': if (s.st) s.set({ st: { ...s.st, cars: m.cars } }); break;
       case 'drive': if (s.st) s.set({ st: { ...s.st, drive: m.drive } }); break;
+      case 'pits': if (s.st) s.set({ st: { ...s.st, pits: m.pits } }); break;
       case 'monitor': refresh(); break;
     }
   };

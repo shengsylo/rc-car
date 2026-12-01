@@ -5,13 +5,48 @@
     "soc": "esp32",
     "driver": "L298N",
     "uploadSpeed": 115200,
-    "note": "分区 min_spiffs：程序区 1.9MB（默认 1.25MB 已用到 95%）。分区只能 USB 改，第一次升到 0.6 要插线。"
+    "note": "分区 min_spiffs：程序区 1.9MB（默认 1.25MB 已用到 95%）。分区只能 USB 改，第一次升到 0.6 要插线。",
+    "role": "car"
   },
   "c3": {
     "name": "保时捷 1:32 · ESP32-C3 SuperMini + DRV8833",
     "fqbn": "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs",
     "soc": "esp32c3",
     "driver": "DRV8833",
-    "note": "分区 min_spiffs：程序区 1.9MB（默认 1.25MB 已用到 95%）。分区只能 USB 改，第一次升到 0.6 要插线。"
+    "note": "分区 min_spiffs：程序区 1.9MB（默认 1.25MB 已用到 95%）。分区只能 USB 改，第一次升到 0.6 要插线。",
+    "role": "car"
+  },
+  "pit-c3": {
+    "name": "赛道屏 · ESP32-C3 SuperMini + 2.4\" 触摸屏",
+    "fqbn": "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs",
+    "soc": "esp32c3",
+    "role": "pit",
+    "sketch": "pit_display",
+    "libs": [
+      "WebSockets",
+      "Adafruit GFX Library",
+      "Adafruit BusIO",
+      "Adafruit ST7735 and ST7789 Library",
+      "Adafruit ILI9341",
+      "XPT2046_Touchscreen"
+    ],
+    "note": "维修站屏幕：显示每台车的状态，点 STOP 叫停。只走 USB 刷，不做无线升级。"
+  },
+  "pit-esp32": {
+    "name": "赛道屏 · ESP32 DevKit + 2.4\" 触摸屏",
+    "fqbn": "esp32:esp32:esp32:PartitionScheme=min_spiffs",
+    "soc": "esp32",
+    "role": "pit",
+    "sketch": "pit_display",
+    "libs": [
+      "WebSockets",
+      "Adafruit GFX Library",
+      "Adafruit BusIO",
+      "Adafruit ST7735 and ST7789 Library",
+      "Adafruit ILI9341",
+      "XPT2046_Touchscreen"
+    ],
+    "uploadSpeed": 115200,
+    "note": "维修站屏幕（普通 ESP32 版）。"
   }
 }

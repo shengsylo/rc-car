@@ -4,7 +4,7 @@
 //   node tools/rc.js build  <esp32|c3>
 //   node tools/rc.js flash  <esp32|c3> [--port P] [--build ID]
 //   node tools/rc.js prov   [--port P] --car N
-//   node tools/rc.js setup  <esp32|c3> --car N [--port P]     编译 → 刷机 → 配网
+//   node tools/rc.js setup  <esp32|c3|pit-c3|pit-esp32> --car N [--port P]     编译 → 刷机 → 配网
 //   node tools/rc.js info   [--port P]
 //   node tools/rc.js wifi                                      设置/更新 WiFi（存 ~/.rcstudio/secrets.json）
 'use strict';
@@ -60,7 +60,7 @@ async function pickPort() {
   if (list.length > 1) console.log('  有多个串口，用第一个：' + list.map(p => p.address).join('  ') + '（指定：--port）');
   return list[0].address;
 }
-function target() { const t = pos[0] || process.env.TARGET || 'esp32'; if (!fw.readTargets(ROOT)[t]) die(`没有这个型号：${t}（esp32 / c3）`); return t; }
+function target() { const t = pos[0] || process.env.TARGET || 'esp32'; if (!fw.readTargets(ROOT)[t]) die(`没有这个型号：${t}（esp32 / c3 / pit-c3 / pit-esp32）`); return t; }
 
 (async () => {
   try {
@@ -87,8 +87,8 @@ function target() { const t = pos[0] || process.env.TARGET || 'esp32'; if (!fw.r
         say(`1/3 编译 ${t}`); const r = await run('build', ctx => fw.build(ctx, { root: ROOT, cli: CLI, targets: fw.readTargets(ROOT), builds, target: t }));
         say(`2/3 刷机 → ${port}（卡在 Connecting... 就按住板上 BOOT 键）`); await run('flash', ctx => fw.flash(ctx, { root: ROOT, cli: CLI, builds, buildId: r.build, port, targets: fw.readTargets(ROOT) }));
         await new Promise(r => setTimeout(r, 2500));
-        say(`3/3 配网：WiFi「${w.ssid}」车 #${car}`); await run('prov', ctx => fw.provision(ctx, { ports, port: opt('port') || port, wifi: w, carId: car, otaPassword: S.otaPassword }));
-        say('完成 ✓  车会自己连上服务器（bash start.sh 开着的话，RC Studio 里会看到它）');
+        say(fw.readTargets(ROOT)[t].role === 'pit' ? `3/3 配网：WiFi「${w.ssid}」（赛道屏）` : `3/3 配网：WiFi「${w.ssid}」车 #${car}`); await run('prov', ctx => fw.provision(ctx, { ports, port: opt('port') || port, wifi: w, carId: car, otaPassword: S.otaPassword }));
+        say(fw.readTargets(ROOT)[t].role === 'pit' ? '完成 ✓  赛道屏会自己连上服务器（RC Studio 里要先开驾驶服务器）' : '完成 ✓  车会自己连上服务器（RC Studio 里要先开驾驶服务器）');
         break;
       }
       case 'info': { const port = await pickPort(); await run('info', ctx => fw.readInfo(ctx, { ports, port })); break; }

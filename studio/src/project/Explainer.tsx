@@ -42,6 +42,7 @@ function topView(l: LibPart): string | null {
 const SLOT: Record<string, [number, number]> = {
   mcu: [690, 520], driver: [1050, 520], motor: [1330, 520], servo: [1050, 230], battery: [330, 880],
   video: [330, 240], sensor: [690, 230], passive: [400, 560], io: [690, 880], switch: [700, 880], cap: [1050, 870],
+  display: [1150, 520], power: [330, 880],
 };
 function layout(doc: Doc, lib: Lib): Placed[] {
   const out: Placed[] = []; const used = new Map<string, number>();
@@ -100,7 +101,7 @@ function roleOf(defs: (PinDef | undefined)[]): Role {
   if (fw === 'SDA' || fw === 'SCL') return 'i2c';
   return 'signal';
 }
-const ROLE_TXT: Record<Role, string> = { power: '电源（电池 +）', gnd: '地线（全部接在一起）', motor: '电机电流', in1: '油门信号 前进（PWM）', in2: '油门信号 后退（PWM）', servo: '转向信号（舵机脉冲）', adc: '电池电压检测', i2c: '陀螺仪 I²C', signal: '信号' };
+const ROLE_TXT: Record<Role, string> = { power: '电源 +', gnd: '地线（全部接在一起）', motor: '电机电流', in1: '油门信号 前进（PWM）', in2: '油门信号 后退（PWM）', servo: '转向信号（舵机脉冲）', adc: '电池电压检测', i2c: '陀螺仪 I²C', signal: '信号' };
 function activity(r: Role, L: Live, flip: boolean): number {   // 每秒流动的像素，负数 = 反方向
   switch (r) {
     case 'power': return 30 + L.amps * 90;
@@ -184,10 +185,10 @@ export function Explainer() {
   // 图例：按颜色+作用分组
   const legend = new Map<string, { color: string; role: Role; pins: string[] }>();
   for (const r of routes) {
-    const k = r.w.color + r.role; const e = legend.get(k) || { color: r.w.color, role: r.role, pins: [] };
+    const k = r.w.color + r.role; const e = legend.get(k) || { color: r.w.color, role: r.role, pins: [], names: new Set<string>() } as any;
     const mcu = [r.w.a, r.w.b].find(e => byId.get(e.part)?.lib.kind === 'mcu');
     const other = [r.w.a, r.w.b].find(e => e !== mcu);
-    if (mcu && other) e.pins.push(`${mcu.pin.replace('GPIO', 'G')}→${byId.get(other.part)?.part.label}.${other.pin}`);
+    if (mcu && other) { e.pins.push(`${mcu.pin.replace('GPIO', 'G')}→${byId.get(other.part)?.part.label}.${other.pin}`); e.names.add(other.pin); }
     legend.set(k, e);
   }
   const state = Math.abs(L.thr) < 0.05 ? (Math.abs(L.steer) > 0.2 ? '原地打方向' : '待机') : L.thr > 0 ? (Math.abs(L.steer) > 0.25 ? (L.steer < 0 ? '左转加速' : '右转加速') : '前进') : '倒车';
@@ -209,8 +210,8 @@ export function Explainer() {
           <pattern id="exgrid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff08" /></pattern>
         </defs>
         <rect x={vb[0]} y={vb[1]} width={vb[2]} height={vb[3]} fill="url(#exgrid)" />
-        <text x={tx} y={vb[1] + 58} className="ex-title" textAnchor="middle">你开，车动。</text>
-        <text x={tx} y={vb[1] + 90} className="ex-sub" textAnchor="middle">{doc.name} · 手机 → WiFi → 控制板 → 驱动 → 电机 / 舵机</text>
+        <text x={tx} y={vb[1] + 58} className="ex-title" textAnchor="middle">{(doc as any).explain?.title || '你开，车动。'}</text>
+        <text x={tx} y={vb[1] + 90} className="ex-sub" textAnchor="middle">{doc.name} · {(doc as any).explain?.sub || '手机 → WiFi → 控制板 → 驱动 → 电机 / 舵机'}</text>
         {/* 导线（底下一层粗的颜色 + 上面一层流动的亮点） */}
         {routes.map(r => <path key={r.w.id + 'b'} d={r.d} className="ex-wire" stroke={r.w.color === '#222222' ? '#3a3a40' : r.w.color} />)}
         {routes.map(r => <path key={r.w.id + 'f'} d={r.d} className="ex-flow" stroke={r.role === 'gnd' ? '#9aa' : '#fff'} filter="url(#glow)"
@@ -232,7 +233,8 @@ export function Explainer() {
         }))}
         {/* 零件名牌 + 说明 */}
         {placed.map(p => {
-          const tip = p.lib.kind === 'motor' && p.part.label.includes('转向') ? '前轮转向' : TIP[p.lib.kind] || ''; const yy = p.y - p.h / 2 - 16;
+          const drive = placed.some(q => q.lib.kind === 'motor' || q.lib.kind === 'servo');
+          const tip = p.lib.kind === 'motor' && p.part.label.includes('转向') ? '前轮转向' : p.lib.kind === 'mcu' && !drive ? '连 WiFi，收服务器发来的每台车状态' : TIP[p.lib.kind] || ''; const yy = p.y - p.h / 2 - 16;
           return <g key={p.part.id + 'l'} className="ex-tag">
             <rect x={p.x - p.part.label.length * 7 - 12} y={yy - 14} width={p.part.label.length * 14 + 24} height={24} rx={12} className={'k-' + p.lib.kind} />
             <text x={p.x} y={yy + 3} textAnchor="middle">{p.part.label}</text>
@@ -252,8 +254,13 @@ export function Explainer() {
       <aside className="ex-side">
         <div className="ex-card">
           <h4>接线</h4>
-          {[...legend.values()].map((e, i) => <div key={i} className="ex-leg"><i style={{ background: e.color === '#222222' ? '#111' : e.color }} /><span>{ROLE_TXT[e.role]}</span><b className="mono">{e.pins.slice(0, 2).join(' ') || ''}</b></div>)}
+          {[...legend.values()].map((e, i) => <div key={i} className="ex-leg"><i style={{ background: e.color === '#222222' ? '#111' : e.color }} /><span>{e.role === 'signal' && (e as any).names?.size ? sigName([...(e as any).names]) : ROLE_TXT[e.role]}</span><b className="mono">{e.pins.slice(0, 2).join(' ') || ''}</b></div>)}
         </div>
+        {!placed.some(p => p.lib.kind === 'motor' || p.lib.kind === 'servo') ? <div className="ex-card live">
+          <h4>LIVE</h4>
+          <div className="small" style={{ color: '#c8cfdd', lineHeight: 1.6 }}>这个项目不会动（没有电机/舵机）。<br />接上以后在「设备」页看它在不在线；屏幕上点 <b>STOP</b> 会叫停选中的车，<b>ALL STOP</b> 全部停。</div>
+          <div className="ex-ctl"><button onClick={e => { const el = (e.currentTarget as HTMLElement).closest('.explainer') as HTMLElement; document.fullscreenElement ? document.exitFullscreen() : el?.requestFullscreen?.(); }}>⛶ 全屏</button></div>
+        </div> :
         <div className="ex-card live">
           <h4>LIVE <span className="dim small">{keys ? '键盘控制中' : playing ? '播放时间轴' : '暂停'}</span></h4>
           <div className="ex-row"><span>油门</span><b className="mono">{Math.round(L.thr * 100)}%</b></div>
@@ -276,9 +283,10 @@ export function Explainer() {
             <span className="dim small">或按 W A S D / 方向键自己开</span>
           </div>
         </div>
+        }
         <div className="ex-card warn">
-          <b>低电压：1S 锂电 3.7V</b>
-          <div className="small">碰不到危险电压。但锂电池别短路、别刺破，充电要有人看着。</div>
+          <b>{placed.some(p => p.lib.kind === 'battery') ? '低电压：1S 锂电 3.7V' : '低电压：USB 5V'}</b>
+          <div className="small">{placed.some(p => p.lib.kind === 'battery') ? '碰不到危险电压。但锂电池别短路、别刺破，充电要有人看着。' : '碰不到危险电压，插普通手机充电头就行。'}</div>
         </div>
       </aside>
     </div>
@@ -286,8 +294,14 @@ export function Explainer() {
 }
 const TIP: Record<string, string> = {
   mcu: '收手机指令，算出油门和方向', driver: '把小信号放大成电机电流', motor: '后轮驱动', servo: '前轮转向',
-  battery: '全部的电都从这里来', video: '把画面传回给开车的人', passive: '让控制板量电池电压', sensor: '感觉车身倾斜和转弯', io: '',
+  battery: '全部的电都从这里来', display: '显示每台车：谁在开、电量、信号；点 STOP 叫停', power: '插墙上的 USB 充电头', video: '把画面传回给开车的人', passive: '让控制板量电池电压', sensor: '感觉车身倾斜和转弯', io: '',
 };
+// SPI / 屏幕 这类线：用脚名说清楚是什么
+function sigName(names: string[]) {
+  const M: Record<string, string> = { SCK: 'SPI 时钟', T_CLK: 'SPI 时钟', SDI: 'SPI 数据 ESP→屏', T_DIN: 'SPI 数据 ESP→屏', SDO: 'SPI 数据 屏→ESP', T_DO: 'SPI 数据 屏→ESP',
+    CS: '片选（屏幕）', T_CS: '片选（触摸）', DC: '数据/命令', RESET: '复位', T_IRQ: '触摸中断', SIG: '信号' };
+  return [...new Set(names.map(n => M[n] || n))].join(' · ');
+}
 function roundPath(pts: [number, number][]) {
   const r = 7; let d = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 1; i < pts.length - 1; i++) {

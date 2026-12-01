@@ -67,8 +67,23 @@ red = proj("red-car", "红车（ESP32 + L298N，2S）",
     {"id": "j5", "part": "wrl", "kind": "spin", "channel": "throttle"}, {"id": "j6", "part": "wrr", "kind": "spin", "channel": "throttle"}]},
   "esp32", "u1", "现在那台红车。L298N 之前 VIN/GND 接反烧过一块。")
 
+pit = proj("pit-display", "赛道屏（ESP32-C3 + 2.4 寸触摸屏）",
+  {"size": [100, 70, 40], "floor": 2, "keepOut": []},
+  [("u1", "esp32c3-supermini", "ESP32-C3", [0, -5, 10], [0, 0, 0]),
+   ("d1", "tft-24-touch", "2.4 寸触摸屏", [0, 5, 33], [0, 0, 0]),
+   ("p1", "usb-5v", "USB 电源", [32, -20, 14], [0, 0, 0])],
+  [("p1.5V", "u1.5V", "pwr"), ("p1.GND", "u1.GND", "gnd"),
+   ("u1.3V3", "d1.VCC", "pwr"), ("u1.3V3", "d1.LED", "pwr"), ("u1.GND", "d1.GND", "gnd"),
+   ("u1.GPIO4", "d1.SCK", "sig"), ("u1.GPIO4", "d1.T_CLK", "sig"), ("u1.GPIO6", "d1.SDI", "i2c"), ("u1.GPIO6", "d1.T_DIN", "i2c"),
+   ("u1.GPIO5", "d1.SDO", "adc"), ("u1.GPIO5", "d1.T_DO", "adc"), ("u1.GPIO7", "d1.CS", "mot"), ("u1.GPIO10", "d1.DC", "mot"),
+   ("u1.GPIO20", "d1.RESET", "mot"), ("u1.GPIO21", "d1.T_CS", "mot"), ("u1.GPIO3", "d1.T_IRQ", "sig")],
+  {"steerMaxDeg": 0, "joints": []}, "pit-c3", "u1",
+  "维修站屏幕：放在赛道边，显示每台车（谁在开、电量、信号、延迟、翻车），点 STOP 叫停。脚位照 pit_display.ino 的 C3 版。")
+pit["anim"] = {"duration": 8, "channels": {"throttle": [[0, 0], [2, 0.5], [5, 0.5], [6, 0]], "steer": []}}
+pit["explain"] = {"title": "赛道屏：一眼看到每台车", "sub": "Mac 服务器 → WiFi → ESP32 → 2.4 寸触摸屏（SPI）"}
+
 force = "--force" in sys.argv
-for pid, doc in (("porsche-132", porsche), ("red-car", red)):
+for pid, doc in (("porsche-132", porsche), ("red-car", red), ("pit-display", pit)):
     d = os.path.join(ROOT, "projects", pid); os.makedirs(d, exist_ok=True)
     f = os.path.join(d, "project.json")
     if os.path.exists(f) and not force: print("skip", pid); continue

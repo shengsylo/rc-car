@@ -447,7 +447,46 @@ function wheel(l: LibPart) {
   return g;
 }
 
+function tft24(l: LibPart) {
+  // 红色 PCB + 屏幕玻璃（黑边框）+ 屏上画赛道屏界面 + 右边 14 针排针（焊在下面）
+  const [w, d, h] = l.size; const t = 1.6; const g = new THREE.Group();
+  const silk: Txt[] = l.pins.map(p => ({ t: p.id, x: p.x - 4.2, y: p.y, size: 0.85, align: 'center' as CanvasTextAlign }));
+  silk.push({ t: '2.4" SPI 240x320', x: 30, y: -19.5, size: 1.1, rot: 0 });
+  g.add(pcb(w, d, t, '#c62828', silk, pinHoles(l), { mount: [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: sx * (w / 2 - 2.5), y: sy * (d / 2 - 2.5), r: 1.5 })) }));
+  const top = new THREE.Group(); top.position.z = t; g.add(top);
+  // 显示模组：外框 60 × 42，可视区 48.96 × 36.72（横放）
+  top.add(box(60, 42, 2.6, mat('#141414', { roughness: 0.3 }), -6, 0, 1.3));
+  const screen = labelTexture(48.96, 36.72, '#0a0d14', [
+    { t: 'PIT WALL', x: -14, y: 15.2, size: 2.6, color: '#7fd3ff', bold: true },
+    { t: 'srv OK', x: 17, y: 15.2, size: 2, color: '#30d158' },
+    { t: '#1  RED   7.6V  -52dBm', x: -1, y: 8.5, size: 2.1, color: '#e8e8ee' },
+    { t: 'DRIVER lotion   40ms', x: -3, y: 4.5, size: 1.9, color: '#9aa3b8' },
+    { t: '#2  P911  4.0V  -61dBm', x: -1, y: -1.5, size: 2.1, color: '#e8e8ee' },
+    { t: 'free', x: -18, y: -5.5, size: 1.9, color: '#9aa3b8' },
+  ], (c, k) => {
+    c.fillStyle = '#16213a'; c.fillRect(0.8 * k, 7 * k, 47.3 * k, 9 * k); c.fillRect(0.8 * k, 17 * k, 47.3 * k, 9 * k);
+    c.fillStyle = '#ff3b30'; c.fillRect(1 * k, 29 * k, 22 * k, 6.5 * k); c.fillStyle = '#ff9f0a'; c.fillRect(26 * k, 29 * k, 22 * k, 6.5 * k);
+    c.fillStyle = '#fff'; c.font = `700 ${2.6 * k}px ui-monospace, Menlo, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('STOP', 12 * k, 32.3 * k); c.fillText('ALL STOP', 37 * k, 32.3 * k);
+  });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(48.96, 36.72), new THREE.MeshStandardMaterial({ map: screen, emissive: 0xffffff, emissiveMap: screen, emissiveIntensity: 0.55, roughness: 0.1 }));
+  glass.position.set(-6, 0, 2.62); top.add(glass);
+  top.add(box(14, 42, 0.2, mat('#d8d8dc', { metalness: 0.8 }), 28, 0, 0.1));   // 排线焊盘区
+  const hd = header(14, 2.54, { up: 0, down: 6 }); hd.position.set(35.5, 0, 0); g.add(hd);
+  g.position.z = -h / 2; return g;
+}
+function usbPower(l: LibPart) {
+  const [w, d, h] = l.size; const g = new THREE.Group();
+  const lbl = labelTexture(w, d, '#f2f2f0', [{ t: 'USB', x: 0, y: 4, size: 4, color: '#333', bold: true }, { t: '5V ⎓ 2A', x: 0, y: -2, size: 2.6, color: '#555' }]);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(w, d, h), [mat('#e8e8e4'), mat('#e8e8e4'), mat('#e8e8e4'), mat('#e8e8e4'), new THREE.MeshStandardMaterial({ map: lbl, roughness: 0.35 }), mat('#e8e8e4')]));
+  for (const x of [-4, 4]) g.add(box(1.5, 6, 10, M.steel, x, d / 2 + 3, 0));   // 插脚
+  const port = box(12, 1, 4.5, M.steel, 0, -d / 2 - 0.4, 0); g.add(port);
+  g.add(leads([0, -d / 2 - 1, 0], [0, -1, 0], [WIRE['红'], WIRE['黑']], 18, 1.6, 24, true));
+  return g;
+}
+
 const BUILDERS: Record<string, (l: LibPart) => THREE.Group> = {
+  tft24, usbpower: usbPower,
   c3: esp32c3, devkit, drv8833, l298n, n20, m130, servo, lipo, mpu6050, tx06, buzzer, ecap: ecapPart, divider, switch: switchPart, wheel,
 };
 export function hasModel(l: LibPart) { return !!BUILDERS[(l as any).model]; }

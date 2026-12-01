@@ -1,0 +1,318 @@
+{
+ "schema": 1,
+ "name": "赛道屏（ESP32-C3 + 2.4 寸触摸屏）",
+ "units": "mm",
+ "notes": "维修站屏幕：放在赛道边，显示每台车（谁在开、电量、信号、延迟、翻车），点 STOP 叫停。脚位照 pit_display.ino 的 C3 版。",
+ "enclosure": {
+  "size": [
+   100,
+   70,
+   40
+  ],
+  "floor": 2,
+  "keepOut": []
+ },
+ "parts": [
+  {
+   "id": "u1",
+   "lib": "esp32c3-supermini",
+   "label": "ESP32-C3",
+   "pose": {
+    "p": [
+     0,
+     -5,
+     10
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "d1",
+   "lib": "tft-24-touch",
+   "label": "2.4 寸触摸屏",
+   "pose": {
+    "p": [
+     0,
+     5,
+     33
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "p1",
+   "lib": "usb-5v",
+   "label": "USB 电源",
+   "pose": {
+    "p": [
+     32,
+     -20,
+     14
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "part": "p1",
+    "pin": "5V"
+   },
+   "b": {
+    "part": "u1",
+    "pin": "5V"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w2",
+   "a": {
+    "part": "p1",
+    "pin": "GND"
+   },
+   "b": {
+    "part": "u1",
+    "pin": "GND"
+   },
+   "color": "#222222",
+   "pts": []
+  },
+  {
+   "id": "w3",
+   "a": {
+    "part": "u1",
+    "pin": "3V3"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "VCC"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w4",
+   "a": {
+    "part": "u1",
+    "pin": "3V3"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "LED"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w5",
+   "a": {
+    "part": "u1",
+    "pin": "GND"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "GND"
+   },
+   "color": "#222222",
+   "pts": []
+  },
+  {
+   "id": "w6",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO4"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SCK"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  },
+  {
+   "id": "w7",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO4"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_CLK"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  },
+  {
+   "id": "w8",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO6"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SDI"
+   },
+   "color": "#3e9bff",
+   "pts": []
+  },
+  {
+   "id": "w9",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO6"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_DIN"
+   },
+   "color": "#3e9bff",
+   "pts": []
+  },
+  {
+   "id": "w10",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO5"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SDO"
+   },
+   "color": "#30a46c",
+   "pts": []
+  },
+  {
+   "id": "w11",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO5"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_DO"
+   },
+   "color": "#30a46c",
+   "pts": []
+  },
+  {
+   "id": "w12",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO7"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "CS"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w13",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO10"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "DC"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w14",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO20"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "RESET"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w15",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO21"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_CS"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w16",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO3"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_IRQ"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  }
+ ],
+ "rig": {
+  "steerMaxDeg": 0,
+  "joints": []
+ },
+ "anim": {
+  "duration": 8,
+  "channels": {
+   "throttle": [
+    [
+     0,
+     0
+    ],
+    [
+     2,
+     0.5
+    ],
+    [
+     5,
+     0.5
+    ],
+    [
+     6,
+     0
+    ]
+   ],
+   "steer": []
+  }
+ },
+ "firmware": {
+  "targets": [
+   {
+    "target": "pit-c3",
+    "mcu": "u1"
+   }
+  ]
+ },
+ "explain": {
+  "title": "赛道屏：一眼看到每台车",
+  "sub": "Mac 服务器 → WiFi → ESP32 → 2.4 寸触摸屏（SPI）"
+ }
+}

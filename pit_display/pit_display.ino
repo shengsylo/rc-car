@@ -5,23 +5,27 @@
  * 连 Mac 服务器（WebSocket /pit），显示每台车：在线、谁在开、电压、信号、延迟、翻车、传感器状态。
  * 触摸：点车卡片 = 选中；STOP = 叫停选中的车（踢掉司机 + 刹车）；ALL STOP = 全部叫停。
  *
- * 库（flash_pit.sh 会自动装）：WebSockets、Adafruit ST7735 and ST7789 Library、Adafruit ILI9341、XPT2046_Touchscreen
+ * v0.2：WiFi / 服务器地址存在 NVS（跟车一样经 USB 配网，固件里没有密码）。RC Studio「设备」里一键装：型号选「赛道屏」。
+ *
+ * 库（flash_pit.sh / RC Studio 会自动装）：WebSockets、Adafruit ST7735 and ST7789 Library、Adafruit ILI9341、XPT2046_Touchscreen
  * 屏幕只能显示英文（中文要额外字库，以后再加）。
  */
 
 #include <WiFi.h>
 #include <ESPmDNS.h>
+#include <Preferences.h>
 #include <WebSocketsClient.h>
 #include <SPI.h>
 #include <Adafruit_GFX.h>
 #include <XPT2046_Touchscreen.h>
 
 // ================== 配置 ==================
-const char* WIFI_SSID   = "你的WiFi名称";     // flash_pit.sh 自动填
-const char* WIFI_PASS   = "你的WiFi密码";
-const char* SERVER_HOST = "";
-const char* SERVER_IP   = "";
+const char* PIT_VERSION = "0.2.0";
 const int   SERVER_PORT = 8080;
+// WiFi / 服务器：经 USB 写进 NVS（{"t":"prov",...}），跟车用同一套协议
+Preferences prefs;
+char cfgSsid[33] = "", cfgPass[65] = "", cfgHost[33] = "", cfgIp[40] = "";
+bool provisioned = false;
 
 #define USE_ILI9341   0      // 屏幕是 ILI9341 的话改成 1（盒子上写 7789 就保持 0）
 #define TFT_INVERT    1      // 颜色像底片一样反了 → 改成 0
@@ -90,6 +94,15 @@ void jstr(const char* s, const char* k, char* out, size_t n) {
   q += strlen(p); size_t i = 0; while (*q && *q != '"' && i < n - 1) out[i++] = *q++; out[i] = 0;
 }
 
+// 跟 jstr 一样，但认得 \" 和 \\（WiFi 密码里可能有引号）
+void jstrEsc(const char* s, const char* k, char* out, size_t n) {
+  char p[20]; snprintf(p, sizeof(p), "\"%s\":\"", k); const char* q = strstr(s, p);
+  if (!q) { if (n) out[0] = 0; return; }
+  q += strlen(p); size_t i = 0;
+  while (*q && *q != '"' && i < n - 1) { if (*q == '\\' && q[1]) q++; out[i++] = *q++; }
+  out[i] = 0;
+}
+
 Car* carById(int id) {
   for (int i = 0; i < nCars; i++) if (cars[i].id == id) return &cars[i];
   if (nCars < MAXC) { cars[nCars].id = id; if (sel < 0) sel = nCars; return &cars[nCars++]; }
@@ -97,7 +110,11 @@ Car* carById(int id) {
 }
 
 void onWs(WStype_t type, uint8_t* payload, size_t len) {
-  if (type == WStype_CONNECTED) { wsUp = true; headerDirty = true; Serial.println("pit: connected"); }
+  if (type == WStype_CONNECTED) {
+    wsUp = true; headerDirty = true; Serial.println("pit: connected");
+    char h[160]; snprintf(h, sizeof(h), "{\"t\":\"hello\",\"fw\":\"%s\",\"soc\":\"%s\",\"mac\":\"%s\"}", PIT_VERSION, CONFIG_IDF_TARGET, WiFi.macAddress().c_str());
+    ws.sendTXT(h);
+  }
   else if (type == WStype_DISCONNECTED) { if (wsUp) Serial.println("pit: disconnected"); wsUp = false; headerDirty = true; }
   else if (type == WStype_TEXT) {
     const char* s = (const char*)payload;
@@ -240,11 +257,11 @@ void handleTouch() {
 // ---------------- 网络 ----------------
 void connectServer() {
   serverAddr = "";
-  if (strlen(SERVER_HOST) > 0) {
-    IPAddress ip = MDNS.queryHost(String(SERVER_HOST), 1500);
+  if (strlen(cfgHost) > 0) {
+    IPAddress ip = MDNS.queryHost(String(cfgHost), 1500);
     if (ip != IPAddress(0, 0, 0, 0)) serverAddr = ip.toString();
   }
-  if (serverAddr.length() == 0) serverAddr = SERVER_IP;
+  if (serverAddr.length() == 0) serverAddr = cfgIp;
   lastResolve = millis();
   if (serverAddr.length() == 0) return;
   Serial.printf("pit: server %s:%d\n", serverAddr.c_str(), SERVER_PORT);
@@ -255,8 +272,42 @@ void connectServer() {
   ws.enableHeartbeat(2000, 1500, 2);
 }
 
+// ---------------- NVS 配网（串口） ----------------
+void loadNvs() {
+  prefs.begin("rc", false);
+  prefs.getString("ssid", cfgSsid, sizeof(cfgSsid)); prefs.getString("pass", cfgPass, sizeof(cfgPass));
+  prefs.getString("host", cfgHost, sizeof(cfgHost)); prefs.getString("ip", cfgIp, sizeof(cfgIp));
+  provisioned = strlen(cfgSsid) > 0;
+}
+void printInfo(const char* tag) {
+  Serial.printf("RC:%s {\"role\":\"pit\",\"fw\":\"%s\",\"mac\":\"%s\",\"soc\":\"%s\",\"prov\":%s,\"ssid\":\"%s\",\"ip\":\"%s\"}\n",
+    tag, PIT_VERSION, WiFi.macAddress().c_str(), CONFIG_IDF_TARGET, provisioned ? "true" : "false", cfgSsid, WiFi.localIP().toString().c_str());
+}
+void serialPoll() {
+  static char line[400]; static size_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r') continue;
+    if (c != '\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
+    line[n] = 0; n = 0;
+    if (line[0] != '{') continue;
+    char t[12] = ""; jstr(line, "t", t, sizeof(t));
+    if (!strcmp(t, "prov")) {
+      char v[66];
+      jstrEsc(line, "ssid", v, 33); if (!v[0]) { Serial.println("RC:PROV ERR no ssid"); continue; }
+      prefs.putString("ssid", v);
+      jstrEsc(line, "pass", v, 65); prefs.putString("pass", v);
+      jstrEsc(line, "host", v, 33); prefs.putString("host", v);
+      jstrEsc(line, "ip", v, 40); prefs.putString("ip", v);
+      Serial.println("RC:PROV OK 已保存，重启"); Serial.flush(); delay(300); ESP.restart();
+    } else if (!strcmp(t, "info")) printInfo("INFO");
+    else if (!strcmp(t, "unprov")) { prefs.clear(); Serial.println("RC:UNPROV OK"); Serial.flush(); delay(300); ESP.restart(); }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+  loadNvs();
   SPI.begin(P_SCK, P_MISO, P_MOSI);
 #if USE_ILI9341
   tft.begin();
@@ -271,9 +322,19 @@ void setup() {
   drawHeader();
   tft.setTextSize(2); tft.setTextColor(C_DIM); tft.setCursor(20, 100); tft.print("connecting wifi...");
 
-  WiFi.mode(WIFI_STA); WiFi.setSleep(false); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.mode(WIFI_STA); WiFi.setSleep(false);
+  if (!provisioned) {   // 还没配网：屏幕提示，等 RC Studio 经 USB 写 WiFi
+    tft.fillRect(0, HDR + 1, 320, 240 - HDR, C_BG);
+    tft.setTextSize(2); tft.setTextColor(C_WARN); tft.setCursor(20, 90); tft.print("NO WIFI SETUP");
+    tft.setTextSize(1); tft.setTextColor(C_DIM); tft.setCursor(20, 125); tft.print("plug USB into the Mac,");
+    tft.setCursor(20, 140); tft.print("RC Studio > Devices > setup");
+    uint32_t last = 0;
+    while (true) { serialPoll(); if (millis() - last > 3000) { last = millis(); Serial.println("RC:PROV?"); } delay(10); }
+  }
+  WiFi.begin(cfgSsid, cfgPass);
   uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(200);
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { serialPoll(); delay(200); }
+  printInfo("READY");
   MDNS.begin("pitwall");
   tft.fillRect(0, HDR + 1, 320, 240 - HDR, C_BG);
   connectServer();
@@ -281,6 +342,7 @@ void setup() {
 }
 
 void loop() {
+  serialPoll();
   ws.loop();
   handleTouch();
   uint32_t now = millis();

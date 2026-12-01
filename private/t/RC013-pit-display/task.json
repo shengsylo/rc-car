@@ -1,0 +1,81 @@
+{
+  "id": "RC013",
+  "title": "赛道屏（维修站屏幕）接进 RC Studio",
+  "status": "active",
+  "created": "2026-12-01",
+  "summary": "ESP32 + 2.4 寸触摸屏，放赛道边：显示每台车（谁在开、电量、信号、延迟、翻车），点 STOP 叫停。",
+  "problem": "赛道屏固件 0.1 把 WiFi 密码编进固件，只能用 flash_pit.sh 刷；RC Studio 里看不到它，也没有 3D/接线图。",
+  "idea": "跟车用同一套：USB 配网写 NVS、targets.json 加 `pit-c3` / `pit-esp32`、设备页显示在线的赛道屏、零件库加 2.4 寸屏。",
+  "proof": [
+    "pit_display 0.2 编译：C3 1,183KB（默认分区 90%）→ 改用 min_spiffs；普通 ESP32 1,165KB",
+    "假赛道屏连 /pit 发 hello → Studio 设备页显示 固件 0.2.0 / esp32c3 / IP"
+  ],
+  "solution": "固件 0.2：`Preferences` 存 ssid/pass/host/ip，没配网时屏幕显示 NO WIFI SETUP 并每 3 秒打 `RC:PROV?`；连上服务器发 `hello`（fw/soc/mac）。Studio：设备页「赛道屏」区，USB 型号选赛道屏 → 一键装（不问车号）；固件页按 target 显示版本；编译时自动装 TFT/触摸/WebSockets 库。服务器：赛道屏固件不会被拿去 OTA 到车上。新项目 `pit-display`（C3 + 2.4 寸屏 + USB 电源），3D 模型带 PIT WALL 界面，动画示意图讲 SPI 接线。",
+  "path": [
+    {
+      "step": "固件 NVS 配网",
+      "status": "done"
+    },
+    {
+      "step": "targets / 编译 / 刷机 支持多个 sketch",
+      "status": "done"
+    },
+    {
+      "step": "设备页显示赛道屏",
+      "status": "done"
+    },
+    {
+      "step": "零件库 2.4 寸屏 + 项目 + 3D + 动画示意",
+      "status": "done"
+    },
+    {
+      "step": "Mac 上真机：一键装赛道屏 + 触摸校准",
+      "status": "todo"
+    },
+    {
+      "step": "屏幕用中文字库",
+      "status": "todo"
+    }
+  ],
+  "issues": [
+    {
+      "text": "/pit 的 STOP / ALL STOP 局域网里谁都能发（叫停是安全动作，暂时不加权限）。",
+      "severity": "low",
+      "open": true
+    },
+    {
+      "text": "2.4 寸屏尺寸 77.18 × 42.72mm 是常见红板数据，到货量。",
+      "severity": "low",
+      "open": true
+    }
+  ],
+  "data": [
+    {
+      "k": "C3 脚位",
+      "v": "SCK4 MISO5 MOSI6 CS7 DC10 RST20 T_CS21 T_IRQ3",
+      "note": "pit_display.ino"
+    }
+  ],
+  "files": [
+    "pit_display/pit_display.ino",
+    "targets.json",
+    "lib/firmware.js",
+    "admin.js",
+    "server.js",
+    "tools/rc.js",
+    "flash_pit.sh",
+    "studio/src/pages/Devices.tsx",
+    "studio/src/pages/Firmware.tsx",
+    "studio/src/project/models.ts",
+    "studio/src/project/Explainer.tsx",
+    "tools/gen_library.py",
+    "tools/gen_projects.py",
+    "projects/pit-display/project.json"
+  ],
+  "log": [
+    {
+      "at": "2026-12-01",
+      "text": "owner 问「赛道里面的显示器（也是 ESP）呢？」→ 赛道屏接进 RC Studio。"
+    }
+  ]
+}

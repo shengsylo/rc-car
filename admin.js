@@ -32,10 +32,11 @@ function start(core) {
   ports.on('monitor', m => push({ t: 'monitor', ...m }));
   // 车状态变了也推给 Studio（借用驾驶端的 broadcastState 时机：每 1 秒对比一次）
   let lastCars = '';
-  let lastDrive = '';
+  let lastDrive = '', lastPits = '';
   const driveView = () => core.drive ? { ...core.drive.status(), autostart: !!S.driveAutostart } : null;
   setInterval(() => {
     const s = JSON.stringify([...core.cars.values()].map(core.carSummary)); if (s !== lastCars) { lastCars = s; push({ t: 'cars', cars: JSON.parse(s) }); }
+    const pj = JSON.stringify(core.pitList ? core.pitList() : []); if (pj !== lastPits) { lastPits = pj; push({ t: 'pits', pits: JSON.parse(pj) }); }
     const d = JSON.stringify(driveView()); if (d !== lastDrive) { lastDrive = d; push({ t: 'drive', drive: JSON.parse(d) }); }
   }, 1000);
   // USB 插拔：每 3 秒扫一次（arduino-cli 很快）
@@ -50,10 +51,12 @@ function start(core) {
   function status() {
     return {
       cars: [...core.cars.values()].map(core.carSummary),
+      pits: core.pitList ? core.pitList() : [],
       ports: ports.ports, portsError: ports.error || null, serialOk: ports.hasSerial(),
       monitors: [...ports.monitors.keys()],
       targets: targets(), builds: builds.list(), jobs: jobs.list(),
       version: fw.sketchVersion(ROOT),
+      targetVersions: Object.fromEntries(Object.entries(targets()).map(([k, t]) => [k, fw.sketchVersion(ROOT, fw.sketchOf(t))])),
       settings: settingsView(),
       projects: projects.list(ROOT),
       drive: driveView(),
@@ -90,7 +93,8 @@ function start(core) {
     // 一键：编译(可选) → 刷机 → 配网
     setup: ({ target, port, car, build, wifi }) => {
       if (ports.monitors.has(port)) throw new Error('先关掉这个串口的监视器');
-      return jobs.start({ kind: 'setup', title: `一键装车 ${target} → ${port} → 车 ${car}`, locks: [portLock(port), 'compile:' + target] }, async ctx => {
+      const isPit = (targets()[target] || {}).role === 'pit';
+      return jobs.start({ kind: 'setup', title: isPit ? `一键装赛道屏 ${target} → ${port}` : `一键装车 ${target} → ${port} → 车 ${car}`, locks: [portLock(port), 'compile:' + target] }, async ctx => {
         let id = build;
         if (!id) { ctx.line('— 1/3 编译 —'); id = (await fw.build(sub(ctx, 0, 40), { root: ROOT, cli: CLI, targets: targets(), builds, target })).build; }
         ctx.line('— 2/3 刷机 —'); await fw.flash(sub(ctx, 40, 80), { root: ROOT, cli: CLI, builds, buildId: id, port, targets: targets() });
@@ -106,6 +110,7 @@ function start(core) {
       if (build && !b) throw new Error('找不到这个编译版本');
       if (!b) throw new Error('选一个编译版本');
       const t = targets()[b.target];
+      if (t && t.role === 'pit') throw new Error('这是赛道屏的固件，不能刷到车上');
       if (c && c.soc && t && t.soc && c.soc !== t.soc) throw new Error(`车是 ${c.soc}，这个固件是 ${t.soc}：刷错会变砖`);
       const bad = builds.verify(b); if (bad) throw new Error(bad);
       const err = core.startOta(c, builds.appBin(b), b.version, 'Studio');

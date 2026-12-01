@@ -17,8 +17,9 @@ export function Firmware() {
             return (
               <div key={k} className="card">
                 <div className="car-top"><b>{t.name}</b></div>
-                <dl className="kv"><dt>板子</dt><dd className="mono small">{t.fqbn}</dd><dt>驱动</dt><dd>{t.driver}</dd><dt>最新</dt><dd className="mono">{last ? last.id : '–'}</dd></dl>
-                <button className="primary" disabled={running} onClick={() => act('build', { target: k })}>{running ? '编译中…' : `编译 ${st.version}`}</button>
+                <dl className="kv"><dt>板子</dt><dd className="mono small">{t.fqbn}</dd><dt>{t.role === 'pit' ? '用途' : '驱动'}</dt><dd>{t.role === 'pit' ? '赛道屏' : t.driver}</dd><dt>最新</dt><dd className="mono">{last ? last.id : '–'}</dd></dl>
+                {t.note && <div className="dim small">{t.note}</div>}
+                <button className="primary" disabled={running} onClick={() => act('build', { target: k })}>{running ? '编译中…' : `编译 ${st.targetVersions?.[k] || st.version}`}</button>
               </div>
             );
           })}
