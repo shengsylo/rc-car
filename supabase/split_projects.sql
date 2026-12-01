@@ -3,7 +3,7 @@
 --
 -- 规则：
 --   * owners 加一列 project：'xau' 或 'rc'。现有的账号（你的 xau 邮箱）自动是 'xau'。
---   * project = 'rc' 的账号只能读 id 以 RC 开头的 tasks；project = 'xau' 的账号只能读其他的（T001…）和 status（实时任务）。
+--   * project = 'rc' 的账号只能读 id 以 RC（rc-car）或 LL（LotionLink 桌面小屏）开头的 tasks；project = 'xau' 的账号只能读其他的（T001…）和 status（实时任务）。
 --   * 所以 xau 网站登录看不到任何 RC 的东西，rc 网站登录也看不到任何 xau 的东西。
 --   * tools/sb.py add-login（rc-car）建的账号会写 project = 'rc'。
 
@@ -33,7 +33,8 @@ create policy tasks_select_owner on public.tasks
   using (exists (
     select 1 from public.owners o
     where o.user_id = (select auth.uid())
-      and ((o.project = 'rc' and tasks.id like 'RC%') or (o.project = 'xau' and tasks.id not like 'RC%'))
+      and ((o.project = 'rc' and (tasks.id like 'RC%' or tasks.id like 'LL%'))
+        or (o.project = 'xau' and tasks.id not like 'RC%' and tasks.id not like 'LL%'))
   ));
 
 create policy status_select_owner on public.status

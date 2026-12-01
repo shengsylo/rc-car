@@ -1,0 +1,214 @@
+{
+  "id": "LL001",
+  "title": "LotionLink 桌面小屏 × LotionHub",
+  "status": "active",
+  "created": "2026-12-01",
+  "summary": "两台桌面小屏（LILYGO AMOLED 1.64\" + 550mAh 电池），只连 LotionHub desklink：长按心 1 秒，对方 1 秒内亮。demo 先用赛道屏硬件跑。",
+  "problem": "LotionHub 没有沙盒、不给 key；后端在 Supabase，没有 WebSocket 给设备。板子还没到，USB-C / 按键位置官方没写。",
+  "idea": "照 LotionHub 回复（2026-12-01）：`https://<项目>.supabase.co/functions/v1/desklink`，long-poll `GET /events?since=&wait=25`，OTA 双分区 + sha256 + ECDSA 签名 + 3 次连不上回滚，`esp_crt_bundle`。本机用 `linkhub/hub.js` 当替身（:8095），在 RC Studio 里开关。",
+  "proof": [
+    {
+      "k": "LinkHub 接口测试",
+      "v": "33/33 通过",
+      "note": "`node linkhub/test.js`：注册、认领、long-poll、已读、去重、补收、上下线、限流、30 天窗口、OTA 发布/定向/签名/过期/上报、解绑"
+    },
+    {
+      "k": "固件逻辑 + 画面",
+      "v": "全过（Mac + 云端）",
+      "note": "主机上编译固件真实画面代码（Adafruit GFX + wqy16 中文字库），喂 LinkHub 消息、模拟触摸"
+    },
+    {
+      "k": "固件编译",
+      "v": "ESP32 79%（Mac，0.3.0+1）",
+      "note": "min_spiffs 1.9MB 程序区，含 OTA 公钥"
+    },
+    {
+      "k": "端到端",
+      "v": "通过",
+      "note": "Studio 发布 OTA → 设备收到 fw_available → 下载跟编译版本一模一样，sha256 + 签名对；Studio 显示新版本"
+    },
+    {
+      "k": "/sim 虚拟小屏互发",
+      "v": "通过",
+      "note": "两页认领、连一对、短句 + 心双向、已读回执，都在 2 秒内"
+    }
+  ],
+  "solution": "方案文件（已按 LotionHub 回复更新）：https://claude.ai/artifact/6Jo2xSyU5zPQ7Y8pR68E5p\n固件 `desk_link/desk_link.ino` v0.2；服务器替身 `linkhub/`；外壳 `tools/gen_enclosure_desk.py` → `projects/desk-link/enclosure/`",
+  "path": [
+    {
+      "step": "定名 LotionLink + 分家（留在 repo，tracker 前缀 `LL`）",
+      "status": "done"
+    },
+    {
+      "step": "写连接方案给 LotionHub 团队",
+      "status": "done"
+    },
+    {
+      "step": "选屏：LILYGO T-Display-S3 AMOLED 1.64 ×2 + 550mAh 602240 ×2（已加 Shopee 购物车，owner 结账）",
+      "status": "done"
+    },
+    {
+      "step": "照 LotionHub 回复改：long-poll、HTTPS、OTA、隐私、测试方式",
+      "status": "done"
+    },
+    {
+      "step": "LinkHub 本机替身 + 控制台 + 手机虚拟小屏",
+      "status": "done"
+    },
+    {
+      "step": "固件 v0.2 跑在赛道屏硬件上（desk-esp32 / desk-c3）",
+      "status": "done"
+    },
+    {
+      "step": "RC Studio：LinkHub 开关、一键装桌面小屏、发布 OTA",
+      "status": "done"
+    },
+    {
+      "step": "外壳 3D（前壳 / 后盖 / 底座）初稿",
+      "status": "done"
+    },
+    {
+      "step": "赛道屏实机 demo：一键装 → 连正式 LotionHub → 网页认领 → 互发（本机 session 做）",
+      "status": "active"
+    },
+    {
+      "step": "板子到货：量 USB-C / 按键位置 → 外壳正式版 → 打印",
+      "status": "todo"
+    },
+    {
+      "step": "desk-s3 型号（AMOLED 驱动 CO5300 + FT3168 触摸 + 电池电量）",
+      "status": "todo"
+    },
+    {
+      "step": "办公室配网页（小屏开热点，手机输 WiFi）",
+      "status": "todo"
+    },
+    {
+      "step": "GitHub Actions：打 tag → 编译 → 签名 → 上传 LotionHub",
+      "status": "todo"
+    },
+    {
+      "step": "Studio / 命令行印出 build 的 base64 sig，给 LotionHub 网页发布用；实机试一次 OTA（只发这台）",
+      "status": "todo"
+    }
+  ],
+  "issues": [
+    {
+      "text": "他办公室 WiFi 是哪种？要网页登录或企业账号的话，用手机热点或随身路由器。",
+      "severity": "med",
+      "open": true
+    },
+    {
+      "text": "SY6970 不接电池时 5V 输出不稳：电池一直接着，固件里也要处理。",
+      "severity": "med",
+      "open": true
+    },
+    {
+      "text": "外壳 USB-C / 按键口位置是猜的（`verified:false`），板子到了量过再打印。",
+      "severity": "med",
+      "open": true
+    },
+    {
+      "text": "签名私钥现在在 Mac `~/.rcstudio/desklink-ota-key.pem`；正式要放进 GitHub Secrets，跟编进固件的公钥同一把。",
+      "severity": "low",
+      "open": true
+    },
+    {
+      "text": "OTA `sig` 由谁签没定：LotionHub 网页发布用他们的 key 还是我们上传 sig？固件现在内置 Mac `~/.rcstudio/desklink-ota-key.pem` 的公钥。",
+      "severity": "med",
+      "open": false
+    },
+    {
+      "text": "Mac 上固件主机测试还没跑过：缺 `U8g2_for_Adafruit_GFX`、`ArduinoJson` 两个库。先编译一次 `desk-esp32` 再跑 `bash desk_link/test/run.sh`。",
+      "severity": "low",
+      "open": false
+    },
+    {
+      "text": "tracker 还叫 `RC014`：等 owner 跑完 `supabase/split_projects.sql`（RLS 认 `LL%`）再改成 `LL001-lotionlink`。",
+      "severity": "med",
+      "open": false
+    }
+  ],
+  "data": [
+    {
+      "k": "屏幕主板",
+      "v": "LILYGO T-Display-S3 AMOLED 1.64\"，RM177.99 ×2",
+      "note": "28×42×11 mm，280×456，FT3168，SY6970，深睡 254µA"
+    },
+    {
+      "k": "电池",
+      "v": "602240 550mAh，RM14.99 ×2（Robotronik）",
+      "note": "40.7×21.4×5.8 mm，带保护板，SIRIM"
+    },
+    {
+      "k": "外壳",
+      "v": "32.4×46.4×20.9 mm",
+      "note": "前壳 5.2cm³ · 后盖 3.2cm³ · 底座 12.0cm³，后仰 15°"
+    }
+  ],
+  "files": [
+    "desk_link/desk_link.ino",
+    "linkhub/hub.js",
+    "linkhub/test.js",
+    "linkhub/console.html",
+    "linkhub/sim.html",
+    "studio/src/pages/Hub.tsx",
+    "tools/gen_enclosure_desk.py",
+    "tools/render_stl.js",
+    "projects/desk-link/enclosure/",
+    "HANDOFF_DESKLINK.md",
+    "desk_link/test/run.sh",
+    "tools/sb.py",
+    "tools/tracker.py",
+    "docs/app.js",
+    "supabase/split_projects.sql",
+    "projects/desk-link/project.json",
+    "tools/gen_projects.py"
+  ],
+  "log": [
+    {
+      "at": "2026-12-01",
+      "text": "owner 提出新项目：送对象的桌面小屏，后台用 LotionHub。方案文件写好，等审核和选屏。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "选高级版 AMOLED 1.64 + 550mAh，加进购物车。LotionHub 回复：long-poll、OTA 第一版就做、记录永久保存、没沙盒。照做：LinkHub 替身 30/30、固件 v0.2 31/31、Studio 发布 OTA 端到端通过、外壳 3 件 STL 初稿、方案文件更新。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "LotionHub 正式上线（desklink.md）。固件 v0.3 + 替身照正式接口改：平的事件、`/pair`、`claimed`、服务器扣勿扰、错误格式；替身 33/33、固件主机测试 33/33。`/sim` 还没测。交接给本机 session：`HANDOFF_DESKLINK.md`。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "本机 session 接手，核对交接。`node linkhub/test.js` 在 Mac 上挂最后一项：`stop()` 不存盘，最后 200ms 的改动会丢（Mac 快，整个测试 <200ms，文件一次都没写）。修：`hub.js` 加 `saveNow()`，`stop()` 先存。现在 33/33，连跑 3 次。固件主机测试在 Mac 上**没跑成**：库在 `~/Documents/Arduino/libraries`（`run.sh` 已加这个路径），而且 `U8g2_for_Adafruit_GFX`、`ArduinoJson` 还没装（第一次编译 `desk-esp32` 会自动装）。USB 上没看到 ESP32。`/sim` 还没测。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "Mac 上三项都过了。编译 `desk-esp32/0.3.0+1`：79%，app 1518KB，缺的库自动装好。固件主机测试全过（0 失败）：macOS 不定义 `unix`，大字库 `wqy16_t_gb2312` 被跳过，`run.sh` 加 `-DU8G2_USE_LARGE_FONTS`。`/sim` 新接口跑通：临时 LinkHub :8096（临时资料夹，没碰 `~/.rcstudio`），两个浏览器页注册 → 配对码认领 → 连一对 → 短句「吃饭没」对方 2 秒内跳出 → 点收到 → 发的那边显示「看到了」→ 反方向长按心一样通过。连一对后画面约 25 秒才换（long-poll 等满才回，跟交接写的一样）。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "实机：赛道屏 ESP32（`/dev/cu.usbserial-110`，CH340）刷 `desk-esp32/0.3.0+1`，校验通过，1.5MB 用 103 秒。板子回 `role:desk fw:0.3.0 model:desk-pit-esp32 prov:false`。**卡在配网**：Mac 的 `~/.rcstudio/secrets.json` 没存 WiFi（只有 adminToken、otaPassword），要 owner 自己跑 `node tools/rc.js wifi` 输密码，再写 WiFi + 正式 hub 地址。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "owner 定名 **LotionLink**，不再算 rc；留在这个 repo，只共用 RC Studio，文件夹 0 个搬动。tracker 新前缀 `LL`：改了 `tools/sb.py`（`ID_PREFIXES` = RC + LL，删除只在这两种里）、`tools/tracker.py`（`new LL \"标题\"`）、`docs/app.js`、`CLAUDE.md`、`HANDOFF_DESKLINK.md`。**发现**：数据库 RLS（`supabase/split_projects.sql`）写死 rc 账号只看 `RC%`、xau 账号看其他全部，`LL001` 现在推上去会在 rc 网站看不到、反而 xau 账号看得到。SQL 文件已改，要 owner 在 Supabase SQL Editor 跑一次，跑完才把这个 tracker 改成 `LL001`。配网还卡着：`secrets.json` 仍没有 `wifi`。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "**第一次打通正式 LotionHub**。USB 配网（WiFi 2.4GHz + hub 地址，走 `lib/firmware.js` 的 `provision` 带 `hub`，只写这块板，`admin.js` 默认值没动）：`RC:PROV OK`，重启后 4.5 秒出 `desk: registered dk_nury6qt77387`。`info` 回 `prov:true ip:192.168.0.28 linked:false ota_key:true`，之后 30 秒串口 0 条 `desk: hub error` / `token` 报错 = `/register`、取令牌、long-poll 都被正式接口接受，猜的状态码和令牌长度没出问题。还没验证：屏幕上的 6 位配对码、颜色、触摸（要 owner 看）；网页认领和双向发心。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "owner 说屏幕**还没接线**（板子上只有 ESP32），所以配对码 / 颜色 / 触摸都还看不到。接线放进 RC Studio：新项目 `projects/desk-link/project.json`（ESP32 DevKit + 2.4 寸触摸屏 + USB，3 件 16 线，脚位照 `desk_link.ino`：SCK18 MISO19 MOSI23 CS5 DC4 RST16 T_CS17 T_IRQ27，VCC/LED 接 3V3），由 `tools/gen_projects.py` 生成，16 条线的脚位对零件库检查 0 错。Studio 当时没开，画面没看过。RLS 的 SQL：tracker 的 Supabase 是 `taecud…`（xau-lab 那个），不是 LotionHub 的；已发消息问 LotionExpensesApp session 有没有权限跑，等回信。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "LotionExpensesApp session 回信：1) 它对 tracker 的 Supabase 没有 SQL 权限 → `split_projects.sql` 要 owner 自己在后台贴。2) **OTA `sig` 定了：我们自己签、自己上传**，LotionHub 不签也不拿私钥。签法跟 `linkhub/hub.js` 的 `publish()` 一样（整个 .bin 的 SHA-256，ECDSA P-256，DER → base64），所以固件里的公钥不用换。发布在 `lotionhub.com/desk` 最下面「固件更新」：选 .bin、填版本 x.y.z（要更大）、贴 sig，可先只勾 `dk_nury6qt77387`。还没做：Studio 里一个按钮印出某个 build 的 base64 sig 方便贴。"
+    },
+    {
+      "at": "2026-12-02",
+      "text": "owner 在 tracker 的 Supabase 跑了 `split_projects.sql`（第一次跑；第一次贴错 project 报 `owners` 不存在，没造成改动）：`owners.project` 现在 1 个 xau、1 个 rc。tracker 从 `RC014` 改成 **`LL001`**（文件夹 `private/t/LL001-lotionlink/`），代码注释里的 `RC014` 一起改。"
+    }
+  ]
+}

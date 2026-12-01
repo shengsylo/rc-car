@@ -1,4 +1,6 @@
-# 交接：桌面小屏 Desk Link（RC014）→ 本机 Claude session
+# 交接：LotionLink 桌面小屏 → 本机 Claude session
+
+> 2026-12-01 owner 定：项目名 **LotionLink**，不再算 rc 的一部分；留在 rc-car 这个 repo，只共用 RC Studio。tracker 是 `LL001`（以前叫 `RC014`）。
 
 写于 2026-12-01 23:10（MYT），从云端 session 交给 Mac 上的 Claude Code。先读 `CLAUDE.md`（owner 的规则、tracker、安全），再读这份。
 
@@ -19,7 +21,7 @@
 | RC Studio | 设备页有 LinkHub 卡片（开关、小屏连哪个服务器、手机链接）；固件页桌面小屏版本有「发布 OTA」；USB 卡片有「一键装桌面小屏」 | `admin.js`、`studio/src/pages/Hub.tsx` |
 | 外壳 3D | 3 件 STL 初稿，USB-C / 按键位置是猜的（`verified:false`），**不要拿去打印** | `projects/desk-link/enclosure/`，`tools/gen_enclosure_desk.py` |
 | 方案文件（给 LotionHub 团队） | 已按他们的回复更新 | https://claude.ai/artifact/6Jo2xSyU5zPQ7Y8pR68E5p |
-| Tracker | `private/t/RC014-desk-link/task.json` |  |
+| Tracker | `private/t/LL001-lotionlink/task.json` |  |
 
 ## 马上要做：把现在这块 ESP32 连到正式 LotionHub
 

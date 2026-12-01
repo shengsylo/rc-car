@@ -1,0 +1,318 @@
+{
+ "schema": 1,
+ "name": "LotionLink 桌面小屏 demo（ESP32 + 2.4 寸触摸屏）",
+ "units": "mm",
+ "notes": "情侣桌面小屏 demo：长按心 1 秒，对方屏 1 秒内亮。只连 LotionHub desklink。脚位照 desk_link.ino 的 ESP32 DevKit 版；USB 线直接插 DevKit 就是「USB 电源」，不用另外接 5V。屏幕 14 针：SCK/SDI/SDO 跟触摸的 T_CLK/T_DIN/T_DO 各共用一个脚。",
+ "enclosure": {
+  "size": [
+   100,
+   80,
+   40
+  ],
+  "floor": 2,
+  "keepOut": []
+ },
+ "parts": [
+  {
+   "id": "u1",
+   "lib": "esp32-devkit",
+   "label": "ESP32 DevKit",
+   "pose": {
+    "p": [
+     0,
+     -5,
+     10
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "d1",
+   "lib": "tft-24-touch",
+   "label": "2.4 寸触摸屏",
+   "pose": {
+    "p": [
+     0,
+     5,
+     33
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "p1",
+   "lib": "usb-5v",
+   "label": "USB 电源",
+   "pose": {
+    "p": [
+     36,
+     -24,
+     14
+    ],
+    "r": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "part": "p1",
+    "pin": "5V"
+   },
+   "b": {
+    "part": "u1",
+    "pin": "VIN"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w2",
+   "a": {
+    "part": "p1",
+    "pin": "GND"
+   },
+   "b": {
+    "part": "u1",
+    "pin": "GND"
+   },
+   "color": "#222222",
+   "pts": []
+  },
+  {
+   "id": "w3",
+   "a": {
+    "part": "u1",
+    "pin": "3V3"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "VCC"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w4",
+   "a": {
+    "part": "u1",
+    "pin": "3V3"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "LED"
+   },
+   "color": "#e5484d",
+   "pts": []
+  },
+  {
+   "id": "w5",
+   "a": {
+    "part": "u1",
+    "pin": "GND2"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "GND"
+   },
+   "color": "#222222",
+   "pts": []
+  },
+  {
+   "id": "w6",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO18"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SCK"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  },
+  {
+   "id": "w7",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO18"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_CLK"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  },
+  {
+   "id": "w8",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO23"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SDI"
+   },
+   "color": "#3e9bff",
+   "pts": []
+  },
+  {
+   "id": "w9",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO23"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_DIN"
+   },
+   "color": "#3e9bff",
+   "pts": []
+  },
+  {
+   "id": "w10",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO19"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "SDO"
+   },
+   "color": "#30a46c",
+   "pts": []
+  },
+  {
+   "id": "w11",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO19"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_DO"
+   },
+   "color": "#30a46c",
+   "pts": []
+  },
+  {
+   "id": "w12",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO5"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "CS"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w13",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO4"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "DC"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w14",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO16"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "RESET"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w15",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO17"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_CS"
+   },
+   "color": "#ff8b3e",
+   "pts": []
+  },
+  {
+   "id": "w16",
+   "a": {
+    "part": "u1",
+    "pin": "GPIO27"
+   },
+   "b": {
+    "part": "d1",
+    "pin": "T_IRQ"
+   },
+   "color": "#f5d90a",
+   "pts": []
+  }
+ ],
+ "rig": {
+  "steerMaxDeg": 0,
+  "joints": []
+ },
+ "anim": {
+  "duration": 8,
+  "channels": {
+   "throttle": [
+    [
+     0,
+     0
+    ],
+    [
+     2,
+     0.5
+    ],
+    [
+     5,
+     0.5
+    ],
+    [
+     6,
+     0
+    ]
+   ],
+   "steer": []
+  }
+ },
+ "firmware": {
+  "targets": [
+   {
+    "target": "desk-esp32",
+    "mcu": "u1"
+   }
+  ]
+ },
+ "explain": {
+  "title": "LotionLink：长按心，对方亮",
+  "sub": "LotionHub → WiFi → ESP32 → 2.4 寸触摸屏（SPI）"
+ }
+}

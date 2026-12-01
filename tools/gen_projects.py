@@ -82,8 +82,24 @@ pit = proj("pit-display", "赛道屏（ESP32-C3 + 2.4 寸触摸屏）",
 pit["anim"] = {"duration": 8, "channels": {"throttle": [[0, 0], [2, 0.5], [5, 0.5], [6, 0]], "steer": []}}
 pit["explain"] = {"title": "赛道屏：一眼看到每台车", "sub": "Mac 服务器 → WiFi → ESP32 → 2.4 寸触摸屏（SPI）"}
 
+# LotionLink 桌面小屏 demo（不是 rc 的项目，只共用 RC Studio）：脚位照 desk_link.ino 的 ESP32 DevKit 版（VSPI）
+desk = proj("desk-link", "LotionLink 桌面小屏 demo（ESP32 + 2.4 寸触摸屏）",
+  {"size": [100, 80, 40], "floor": 2, "keepOut": []},
+  [("u1", "esp32-devkit", "ESP32 DevKit", [0, -5, 10], [0, 0, 0]),
+   ("d1", "tft-24-touch", "2.4 寸触摸屏", [0, 5, 33], [0, 0, 0]),
+   ("p1", "usb-5v", "USB 电源", [36, -24, 14], [0, 0, 0])],
+  [("p1.5V", "u1.VIN", "pwr"), ("p1.GND", "u1.GND", "gnd"),
+   ("u1.3V3", "d1.VCC", "pwr"), ("u1.3V3", "d1.LED", "pwr"), ("u1.GND2", "d1.GND", "gnd"),
+   ("u1.GPIO18", "d1.SCK", "sig"), ("u1.GPIO18", "d1.T_CLK", "sig"), ("u1.GPIO23", "d1.SDI", "i2c"), ("u1.GPIO23", "d1.T_DIN", "i2c"),
+   ("u1.GPIO19", "d1.SDO", "adc"), ("u1.GPIO19", "d1.T_DO", "adc"), ("u1.GPIO5", "d1.CS", "mot"), ("u1.GPIO4", "d1.DC", "mot"),
+   ("u1.GPIO16", "d1.RESET", "mot"), ("u1.GPIO17", "d1.T_CS", "mot"), ("u1.GPIO27", "d1.T_IRQ", "sig")],
+  {"steerMaxDeg": 0, "joints": []}, "desk-esp32", "u1",
+  "情侣桌面小屏 demo：长按心 1 秒，对方屏 1 秒内亮。只连 LotionHub desklink。脚位照 desk_link.ino 的 ESP32 DevKit 版；USB 线直接插 DevKit 就是「USB 电源」，不用另外接 5V。屏幕 14 针：SCK/SDI/SDO 跟触摸的 T_CLK/T_DIN/T_DO 各共用一个脚。")
+desk["anim"] = {"duration": 8, "channels": {"throttle": [[0, 0], [2, 0.5], [5, 0.5], [6, 0]], "steer": []}}
+desk["explain"] = {"title": "LotionLink：长按心，对方亮", "sub": "LotionHub → WiFi → ESP32 → 2.4 寸触摸屏（SPI）"}
+
 force = "--force" in sys.argv
-for pid, doc in (("porsche-132", porsche), ("red-car", red), ("pit-display", pit)):
+for pid, doc in (("porsche-132", porsche), ("red-car", red), ("pit-display", pit), ("desk-link", desk)):
     d = os.path.join(ROOT, "projects", pid); os.makedirs(d, exist_ok=True)
     f = os.path.join(d, "project.json")
     if os.path.exists(f) and not force: print("skip", pid); continue

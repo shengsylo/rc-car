@@ -1,5 +1,5 @@
 /*
- * Desk Link — 情侣桌面小屏 v0.3（RC014）
+ * Desk Link — 情侣桌面小屏 v0.3（LL001）
  *
  * 第一版跑在赛道屏那套硬件上做 demo：ESP32（DevKit 或 C3 SuperMini）+ 2.4" SPI TFT 320x240 + XPT2046 触摸。
  * LILYGO T-Display-S3 AMOLED 1.64" 到货后加 desk-s3 型号（同一套逻辑，换屏幕驱动）。

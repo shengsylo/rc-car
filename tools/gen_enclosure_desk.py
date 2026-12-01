@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""桌面小屏外壳（RC014）：LILYGO T-Display-S3 AMOLED 1.64" + 3.7V 550mAh 602240 锂电池。
+"""桌面小屏外壳（LL001）：LILYGO T-Display-S3 AMOLED 1.64" + 3.7V 550mAh 602240 锂电池。
 
 三件，给打印工作室：
   desk_front.stl  前壳：屏幕窗口（斜边）、底部 USB-C 口、两侧按键口。正面朝下打印，不用支撑

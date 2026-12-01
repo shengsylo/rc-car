@@ -1,4 +1,4 @@
-// LinkHub：LotionHub「桌面小屏 desklink」服务器函数的本地替身（RC014）。
+// LinkHub：LotionHub「桌面小屏 desklink」服务器函数的本地替身（LL001）。
 // 照 LotionHub 团队的回复（2026-12-01）：
 //   正式地址  https://<项目>.supabase.co/functions/v1/desklink/<路径>（只走 HTTPS 443）
 //   这里      http://<Mac>:8095/functions/v1/desklink/<路径>（只在家里局域网 demo / 自动测试）
@@ -45,12 +45,14 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
   let saveT = null;
   const save = () => {
     if (!FILE || saveT) return;
-    saveT = setTimeout(() => {
-      saveT = null;
-      const cut = now() - 864e5; db.events = db.events.filter(e => !e.sys || Date.parse(e.at) > cut);   // 系统事件留 1 天，互动永久
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      fs.writeFileSync(FILE, JSON.stringify(db), { mode: 0o600 });
-    }, 200);
+    saveT = setTimeout(saveNow, 200);
+  };
+  const saveNow = () => {          // stop() 也叫：不然最后 200ms 的改动没存
+    if (!FILE || !saveT) return;
+    clearTimeout(saveT); saveT = null;
+    const cut = now() - 864e5; db.events = db.events.filter(e => !e.sys || Date.parse(e.at) > cut);   // 系统事件留 1 天，互动永久
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(FILE, JSON.stringify(db), { mode: 0o600 });
   };
 
   const tokens = new Map();        // token → { dev, exp }
@@ -422,6 +424,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     }),
     stop: () => new Promise(resolve => {
       if (!st.running) return resolve(status());
+      saveNow();
       for (const [, p] of polls) { clearTimeout(p.timer); try { p.res.end(); } catch { } } polls.clear();
       for (const ws of watchers) ws.terminate();
       server.close(() => { st.running = false; st.since = null; resolve(status()); });

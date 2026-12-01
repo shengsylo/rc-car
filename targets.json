@@ -66,7 +66,7 @@
       "XPT2046_Touchscreen"
     ],
     "uploadSpeed": 115200,
-    "note": "情侣桌面小屏（RC014）先用赛道屏的硬件做 demo。连 LotionHub desklink（demo 时是 Mac 上的 LinkHub :8095）。第一次 USB 装，之后 OTA。"
+    "note": "情侣桌面小屏（LL001）先用赛道屏的硬件做 demo。连 LotionHub desklink（demo 时是 Mac 上的 LinkHub :8095）。第一次 USB 装，之后 OTA。"
   },
   "desk-c3": {
     "name": "桌面小屏 demo · ESP32-C3 SuperMini + 2.4\" 触摸屏",

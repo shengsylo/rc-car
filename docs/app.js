@@ -11,7 +11,7 @@
   const VERDICTS = ['pass', 'fail', 'pending'];
   const SEVERITIES = ['high', 'med', 'low'];
   const JOB_STATES = { running: '运行中', done: '完成', stopped: '已停止' };
-  const ID = /^RC\d{1,6}$/;   // rc-car 的任务编号（xau-lab 是 T）
+  const ID = /^(RC|LL)\d{1,6}$/;   // RC = rc-car，LL = LotionLink 桌面小屏（xau-lab 是 T）
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' };
 
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
@@ -319,7 +319,7 @@
     const my = ++gen;
     state('loading', '读取中…');
     try {
-      const rows = await api('/rest/v1/tasks?select=id,slug,data,updated_at&id=like.RC*&order=id.desc');
+      const rows = await api('/rest/v1/tasks?select=id,slug,data,updated_at&or=(id.like.RC*,id.like.LL*)&order=id.desc');
       if (my !== gen) return;
       const tasks = arr(rows).map(normalize).sort(newestFirst);
       if (!tasks.length) {
@@ -386,7 +386,7 @@
   async function loadTask() {
     const my = ++gen;
     const id = new URLSearchParams(location.search).get('id') || '';
-    if (!ID.test(id) || !/^RC/.test(id)) return state('error', '任务编号无效。');   // 只显示 rc-car 的 RC 任务
+    if (!ID.test(id)) return state('error', '任务编号无效。');   // 只显示这个 repo 的 RC / LL 任务
     state('loading', '读取中…');
     try {
       const rows = await api('/rest/v1/tasks?select=id,slug,data,updated_at&id=eq.' + id);
