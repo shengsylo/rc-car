@@ -16,3 +16,7 @@ docs/config.js
 builds/
 projects/*/.history/
 studio/node_modules/
+
+# 桌面小屏：公钥编译时生成；私钥只在 ~/.rcstudio
+desk_link/ota_pubkey.h
+*.pem

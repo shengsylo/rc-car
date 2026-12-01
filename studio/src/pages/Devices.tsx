@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { act } from '../api';
 import { JobList } from './Jobs';
 import { DriveCard } from './Drive';
+import { HubCard } from './Hub';
 import type { Port, Car, Build } from '../types';
 
 export function Devices() {
@@ -13,6 +14,7 @@ export function Devices() {
       <header className="ph"><h1>设备</h1><p className="dim">插 USB 的板子在下面；连上 WiFi 的车在上面。第一次装车：选型号 → 车号 → <b>一键装车</b>（编译 → 刷机 → 写 WiFi）。</p></header>
 
       <DriveCard />
+      <HubCard />
 
       <section>
         <h2>在线的车 <span className="count">{st.cars.filter(c => c.online).length}</span></h2>
@@ -86,7 +88,8 @@ function PortCard({ p }: { p: Port }) {
   const [target, setTarget] = useState(guessT);
   const [car, setCar] = useState(String(Math.max(0, ...st.cars.map(c => c.id)) + 1));
   const latest = st.builds.find(b => b.target === target);
-  const isPit = st.targets[target]?.role === 'pit';
+  const role = st.targets[target]?.role || 'car';
+  const isPit = role !== 'car';
   const monitoring = st.monitors.includes(p.address);
   const busy = st.jobs.some(j => j.state === 'running' && j.title.includes(p.address));
   const [cmd, setCmd] = useState('');
@@ -103,10 +106,10 @@ function PortCard({ p }: { p: Port }) {
       </div>
       {noWifi && <div className="warn small">先去「设置」填 WiFi，配网要用</div>}
       <div className="row wrap">
-        <button className="primary" disabled={busy || noWifi} onClick={() => act('setup', { target, port: p.address, car: Number(car) })}>{isPit ? '一键装赛道屏' : '一键装车'}</button>
+        <button className="primary" disabled={busy || noWifi} onClick={() => act('setup', { target, port: p.address, car: Number(car) })}>{role === 'pit' ? '一键装赛道屏' : role === 'desk' ? '一键装桌面小屏' : '一键装车'}</button>
         <button className="ghost" disabled={busy || !latest} title={latest ? latest.id : '先编译'} onClick={() => act('flash', { build: latest!.id, port: p.address })}>只刷机{latest ? ` ${latest.version}+` : ''}</button>
         <button className="ghost" disabled={busy || noWifi} onClick={() => act('provision', { port: p.address, car: Number(car) })}>只配网</button>
-        <button className="ghost" disabled={busy} onClick={() => act('info', { port: p.address })}>读车信息</button>
+        <button className="ghost" disabled={busy} onClick={() => act('info', { port: p.address })}>{isPit ? '读板子信息' : '读车信息'}</button>
         <button className={monitoring ? '' : 'ghost'} disabled={busy} onClick={() => act('monitor', { port: p.address, open: !monitoring })}>{monitoring ? '关串口' : '看串口'}</button>
       </div>
       {monitoring && <>

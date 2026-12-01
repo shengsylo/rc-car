@@ -3,57 +3,140 @@
   "title": "情侣桌面小屏 × LotionHub",
   "status": "active",
   "created": "2026-12-01",
-  "summary": "两台一样的桌面触摸小屏（一台我的、一台放他办公室），只连 LotionHub：点一下，对方 1 秒内亮。",
-  "problem": "要在 LotionHub 上开 API 才能连；LotionHub 由另一个团队审核。",
-  "idea": "设备 ↔ LotionHub（WSS 443），设备令牌 + 配对码认领 + link；固件和硬件在 RC Studio 做（型号 `desk-s3`、项目 `desk-link`）。",
-  "proof": [],
-  "solution": "方案文件（给 LotionHub 团队审核）：https://claude.ai/artifact/6Jo2xSyU5zPQ7Y8pR68E5p",
+  "summary": "两台桌面小屏（LILYGO AMOLED 1.64\" + 550mAh 电池），只连 LotionHub desklink：长按心 1 秒，对方 1 秒内亮。demo 先用赛道屏硬件跑。",
+  "problem": "LotionHub 没有沙盒、不给 key；后端在 Supabase，没有 WebSocket 给设备。板子还没到，USB-C / 按键位置官方没写。",
+  "idea": "照 LotionHub 回复（2026-12-01）：`https://<项目>.supabase.co/functions/v1/desklink`，long-poll `GET /events?since=&wait=25`，OTA 双分区 + sha256 + ECDSA 签名 + 3 次连不上回滚，`esp_crt_bundle`。本机用 `linkhub/hub.js` 当替身（:8095），在 RC Studio 里开关。",
+  "proof": [
+    {
+      "k": "LinkHub 接口测试",
+      "v": "30/30 通过",
+      "note": "`node linkhub/test.js`：注册、认领、long-poll、已读、去重、补收、上下线、限流、30 天窗口、OTA 发布/定向/签名/过期/上报、解绑"
+    },
+    {
+      "k": "固件逻辑 + 画面",
+      "v": "31/31 通过",
+      "note": "主机上编译固件真实画面代码（Adafruit GFX + wqy16 中文字库），喂 LinkHub 消息、模拟触摸"
+    },
+    {
+      "k": "固件编译",
+      "v": "ESP32 78% · C3 79%",
+      "note": "min_spiffs 1.9MB 程序区，含 OTA 公钥"
+    },
+    {
+      "k": "端到端",
+      "v": "通过",
+      "note": "Studio 发布 OTA → 设备收到 fw_available → 下载跟编译版本一模一样，sha256 + 签名对；Studio 显示新版本"
+    }
+  ],
+  "solution": "方案文件（已按 LotionHub 回复更新）：https://claude.ai/artifact/6Jo2xSyU5zPQ7Y8pR68E5p\n固件 `desk_link/desk_link.ino` v0.2；服务器替身 `linkhub/`；外壳 `tools/gen_enclosure_desk.py` → `projects/desk-link/enclosure/`",
   "path": [
     {
       "step": "写连接方案给 LotionHub 团队",
       "status": "done"
     },
     {
-      "step": "owner 选屏幕：1.69 寸 or 2.8 寸电容屏",
+      "step": "选屏：LILYGO T-Display-S3 AMOLED 1.64 ×2 + 550mAh 602240 ×2（已加 Shopee 购物车，owner 结账）",
+      "status": "done"
+    },
+    {
+      "step": "照 LotionHub 回复改：long-poll、HTTPS、OTA、隐私、测试方式",
+      "status": "done"
+    },
+    {
+      "step": "LinkHub 本机替身 + 控制台 + 手机虚拟小屏",
+      "status": "done"
+    },
+    {
+      "step": "固件 v0.2 跑在赛道屏硬件上（desk-esp32 / desk-c3）",
+      "status": "done"
+    },
+    {
+      "step": "RC Studio：LinkHub 开关、一键装桌面小屏、发布 OTA",
+      "status": "done"
+    },
+    {
+      "step": "外壳 3D（前壳 / 后盖 / 底座）初稿",
+      "status": "done"
+    },
+    {
+      "step": "赛道屏实机 demo：一键装 → 配对 → 跟手机虚拟屏互动",
       "status": "todo"
     },
     {
-      "step": "LotionHub 开沙盒 + 给 Claude 限定权限的 key",
+      "step": "板子到货：量 USB-C / 按键位置 → 外壳正式版 → 打印",
       "status": "todo"
     },
     {
-      "step": "RC Studio 加 desk-s3 型号 + desk-link 项目 + 零件 3D",
+      "step": "desk-s3 型号（AMOLED 驱动 CO5300 + FT3168 触摸 + 电池电量）",
       "status": "todo"
     },
     {
-      "step": "阶段 1 固件：想你 / 短句 / 已读 / 勿扰 / 断线补收 / 配网热点",
+      "step": "办公室配网页（小屏开热点，手机输 WiFi）",
+      "status": "todo"
+    },
+    {
+      "step": "GitHub Actions：打 tag → 编译 → 签名 → 上传 LotionHub",
       "status": "todo"
     }
   ],
   "issues": [
     {
-      "text": "他办公室 WiFi 如果要网页登录或企业账号（WPA2-Enterprise），要用手机热点或随身路由器，先问清楚。",
+      "text": "他办公室 WiFi 是哪种？要网页登录或企业账号的话，用手机热点或随身路由器。",
       "severity": "med",
+      "open": true
+    },
+    {
+      "text": "SY6970 不接电池时 5V 输出不稳：电池一直接着，固件里也要处理。",
+      "severity": "med",
+      "open": true
+    },
+    {
+      "text": "外壳 USB-C / 按键口位置是猜的（`verified:false`），板子到了量过再打印。",
+      "severity": "med",
+      "open": true
+    },
+    {
+      "text": "签名私钥现在在 Mac `~/.rcstudio/desklink-ota-key.pem`；正式要放进 GitHub Secrets，跟编进固件的公钥同一把。",
+      "severity": "low",
       "open": true
     }
   ],
   "data": [
     {
-      "k": "候选 1",
-      "v": "Waveshare ESP32-S3-Touch-LCD-1.69，US$21.99",
-      "note": "电容触摸、蜂鸣器、电池座"
+      "k": "屏幕主板",
+      "v": "LILYGO T-Display-S3 AMOLED 1.64\"，RM177.99 ×2",
+      "note": "28×42×11 mm，280×456，FT3168，SY6970，深睡 254µA"
     },
     {
-      "k": "候选 2",
-      "v": "Waveshare ESP32-S3-Touch-LCD-2.8，US$19.99–25.99",
-      "note": "电容 5 点触摸"
+      "k": "电池",
+      "v": "602240 550mAh，RM14.99 ×2（Robotronik）",
+      "note": "40.7×21.4×5.8 mm，带保护板，SIRIM"
+    },
+    {
+      "k": "外壳",
+      "v": "32.4×46.4×20.9 mm",
+      "note": "前壳 5.2cm³ · 后盖 3.2cm³ · 底座 12.0cm³，后仰 15°"
     }
   ],
-  "files": [],
+  "files": [
+    "desk_link/desk_link.ino",
+    "linkhub/hub.js",
+    "linkhub/test.js",
+    "linkhub/console.html",
+    "linkhub/sim.html",
+    "studio/src/pages/Hub.tsx",
+    "tools/gen_enclosure_desk.py",
+    "tools/render_stl.js",
+    "projects/desk-link/enclosure/"
+  ],
   "log": [
     {
       "at": "2026-12-01",
       "text": "owner 提出新项目：送对象的桌面小屏，后台用 LotionHub。方案文件写好，等审核和选屏。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "选高级版 AMOLED 1.64 + 550mAh，加进购物车。LotionHub 回复：long-poll、OTA 第一版就做、记录永久保存、没沙盒。照做：LinkHub 替身 30/30、固件 v0.2 31/31、Studio 发布 OTA 端到端通过、外壳 3 件 STL 初稿、方案文件更新。"
     }
   ]
 }

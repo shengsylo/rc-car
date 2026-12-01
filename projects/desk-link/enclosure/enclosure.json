@@ -1,0 +1,69 @@
+{
+  "board": [
+    28.0,
+    42.0,
+    11.0
+  ],
+  "battery": [
+    21.4,
+    40.7,
+    5.8
+  ],
+  "window": [
+    24.0,
+    38.5,
+    0.0
+  ],
+  "outer_mm": [
+    32.4,
+    46.4,
+    20.9
+  ],
+  "usb": {
+    "x": 0.0,
+    "z_from_front_inner": 7.0,
+    "size": [
+      12,
+      7
+    ]
+  },
+  "buttons": {
+    "from_top": 9.0,
+    "z_from_front_inner": 7.0,
+    "size": [
+      3,
+      9
+    ]
+  },
+  "tilt_deg": 15.0,
+  "text": "",
+  "verified": false,
+  "note": "USB-C / 按键位置是猜的：板子到货量过，用 --usb-x --usb-z --btn-y --btn-z 重出再打印",
+  "parts": {
+    "desk_front.stl": {
+      "mm": [
+        32.4,
+        46.4,
+        19.3
+      ],
+      "cm3": 5.19
+    },
+    "desk_back.stl": {
+      "mm": [
+        32.4,
+        46.4,
+        8.0
+      ],
+      "cm3": 3.16
+    },
+    "desk_stand.stl": {
+      "mm": [
+        42.4,
+        48.2,
+        25.8
+      ],
+      "cm3": 11.98
+    }
+  },
+  "print": "PLA 或 PETG，0.2mm 层高，3 圈墙，15% 填充；前壳正面朝下、后盖背面朝下、底座平放，都不用支撑"
+}

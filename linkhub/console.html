@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LinkHub 控制台</title>
+<style>
+  :root { --bg:#0f0c0e; --panel:#1a1417; --line:#2e2328; --ink:#f3e8ec; --dim:#9a8890; --heart:#ff4d6d; --ok:#4ade80; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif; }
+  header { padding:18px 20px 10px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0; }
+  h2 { font-size:13px; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  .dim { color:var(--dim); } .ok { color:var(--ok); } .warn { color:var(--warn); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; padding:14px 20px 40px; max-width:1200px; }
+  @media (max-width:860px) { main { grid-template-columns:1fr; padding:12px 16px; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input, select, textarea { background:#0f0b0d; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; }
+  textarea { width:100%; min-height:72px; resize:vertical; }
+  button { background:#2a2025; color:var(--ink); border:1px solid #3a2d33; border-radius:8px; padding:6px 12px; font:inherit; cursor:pointer; }
+  button:hover { border-color:#5a4550; }
+  button.pri { background:var(--heart); border-color:var(--heart); color:#fff; }
+  button.sm { padding:3px 9px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--dim); font-weight:500; font-size:12px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#555; margin-right:6px; }
+  .dot.on { background:var(--ok); }
+  .code { font:600 18px ui-monospace,Menlo,monospace; letter-spacing:2px; }
+  .log { font:12px ui-monospace,Menlo,monospace; max-height:340px; overflow:auto; }
+  .log div { padding:3px 0; border-bottom:1px dashed #241b20; white-space:pre-wrap; word-break:break-all; }
+  .full { grid-column:1/-1; }
+  a { color:#f9a8bb; }
+  .presets button { margin:0 4px 4px 0; }
+  .err { color:var(--heart); min-height:1.4em; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LinkHub 控制台</h1>
+  <span class="dim">LotionHub「desklink」的本地替身：设备接口跟正式环境一样，这一页代替 LotionHub 网站 · 只有这台 Mac 能打开</span>
+</header>
+<main>
+  <section>
+    <h2>1 · 加设备（认领）</h2>
+    <div class="row"><input id="code" placeholder="6 位配对码" inputmode="numeric" maxlength="6" style="width:130px"><input id="name" placeholder="名字（我的 / 他的）" maxlength="16" style="width:170px"><button class="pri" id="claim">认领</button></div>
+    <div class="err" id="claimErr"></div>
+    <div class="dim" style="font-size:13px">屏幕开机后会显示配对码。没有第二台真屏？用虚拟小屏当对方：</div>
+    <div id="sims" style="font-size:13px;margin-top:4px"></div>
+  </section>
+  <section>
+    <h2>2 · 设备</h2>
+    <table><thead><tr><th>名字</th><th>型号</th><th>状态</th><th>配对码</th><th></th></tr></thead><tbody id="devs"></tbody></table>
+    <div class="row" style="margin-top:10px" id="linkRow"></div>
+    <div class="err" id="linkErr"></div>
+  </section>
+  <section class="full" id="links"></section>
+  <section class="full">
+    <h2>4 · 固件（OTA）</h2>
+    <div class="dim" style="font-size:13px;margin-bottom:8px">正式环境：GitHub Actions 打 tag → 编译 → sha256 → 签名 → 上传到 LotionHub 私人储存桶。这里模拟那一步（RC Studio「编译」后在这里发布）。签名私钥：<span id="signing"></span></div>
+    <div class="row"><input id="fwModel" value="desk-pit-esp32" style="width:140px"><input id="fwVer" placeholder="版本 0.2.1" style="width:110px"><input id="fwFile" placeholder="app.bin 的路径（RC Studio 编译出来的）" style="flex:1;min-width:200px"><select id="fwTo"><option value="all">发给全部</option></select><button class="pri" id="fwPub">发布</button></div>
+    <div class="err" id="fwErr"></div>
+    <table><thead><tr><th>型号</th><th>版本</th><th>大小</th><th>sha256</th><th>发给</th><th>时间</th></tr></thead><tbody id="fws"></tbody></table>
+    <div class="dim" style="font-size:12px;margin-top:8px">设备连的地址（一键装会写进去）：<span id="hubs"></span></div>
+  </section>
+  <section class="full">
+    <h2>互动记录（最近 50 条 · 永久保存，设备只拿最近 30 天）</h2>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const API = '/mock';   // LotionHub 网站那部分的替身（正式环境用 LotionHub 自己的登录和网页）
+const ST = { free: '有空', busy: '忙', meeting: '开会', off: '下班了' };
+const TYPE = { heart: '❤ 想你', message: '💬', read: '✓ 已读', status: '状态', doodle: '✏️ 涂鸦' };
+let S = null;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hm = iso => new Date(iso).toLocaleTimeString('zh', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+async function call(m, p, b) { const r = await fetch(API + p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; }
+async function refresh() { S = await call('GET', '/state'); draw(); }
+const nameOf = id => { const d = S.devices.find(x => x.id === id); return d ? (d.name || d.id) : id; };
+
+function draw() {
+  $('sims').innerHTML = [...S.sim_urls.map(u => `手机（同一个 WiFi）打开 <a href="${u}" target="_blank">${u}</a>`), `这台 Mac：<a href="/sim" target="_blank">打开虚拟小屏</a>`].join('<br>');
+  $('devs').innerHTML = S.devices.map(d => `<tr>
+    <td><span class="dot ${d.online ? 'on' : ''}"></span>${esc(d.name || '—')}<div class="dim" style="font-size:11px">${d.id}</div></td>
+    <td>${esc(d.model)} <span class="dim">${esc(d.fw || '')}</span>${d.fw_ok ? ` <span class="ok" title="新版开机换令牌成功 ${esc(d.fw_ok.at)}">✓ 更新成功</span>` : ''}</td>
+    <td>${d.online ? '<span class="ok">在线</span>' : '<span class="dim">离线</span>'} <span class="dim">${d.claimed ? ST[d.status] || '' : ''}</span></td>
+    <td>${d.pair_code ? `<span class="code">${d.pair_code}</span> <button class="sm" data-fill="${d.pair_code}">填入</button>` : '<span class="dim">—</span>'}</td>
+    <td><button class="sm" data-del="${d.id}">解绑</button></td></tr>`).join('') || '<tr><td colspan="5" class="dim">还没有设备：开一台屏幕或虚拟小屏</td></tr>';
+  const free = S.devices.filter(d => d.claimed && !S.links.some(l => l.devices.some(x => x.id === d.id)));
+  $('linkRow').innerHTML = free.length >= 2 ? `<select id="la">${free.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select> ↔ <select id="lb">${free.map((d, i) => `<option value="${d.id}" ${i === 1 ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select> <button class="pri" id="mk">连成一对</button>` : `<span class="dim" style="font-size:13px">认领两台没配对的设备后，在这里连成一对</span>`;
+  if ($('mk')) $('mk').onclick = () => call('POST', '/links', { devices: [$('la').value, $('lb').value] }).then(refresh).catch(e => $('linkErr').textContent = e.message);
+
+  $('links').innerHTML = S.links.length ? S.links.map(l => {
+    const s = l.settings;
+    return `<h2>3 · 一对：${l.devices.map(d => `<span class="dot ${d.online ? 'on' : ''}"></span>${esc(d.name)}`).join(' ↔ ')} <span class="dim">${l.id}</span></h2>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px" class="lg">
+      <div>
+        <div class="dim" style="font-size:12px;margin-bottom:4px">网页发互动（代表哪台发）</div>
+        <div class="row" style="margin-bottom:8px"><select data-as="${l.id}">${l.devices.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><button class="pri" data-heart="${l.id}">❤ 想你</button></div>
+        <div class="presets">${s.presets.map((p, i) => `<button class="sm" data-pre="${l.id}:${i}">${esc(p)}</button>`).join('')}</div>
+        <div class="row"><input data-text="${l.id}" maxlength="60" placeholder="自己打一句（≤ 60 字）" style="flex:1;min-width:0"><button data-say="${l.id}">发送</button></div>
+      </div>
+      <div>
+        <div class="dim" style="font-size:12px;margin-bottom:4px">设置（改了马上推给两台屏）</div>
+        <textarea data-presets="${l.id}" placeholder="快捷短句，一行一个，1–8 个，每个 ≤ 12 字">${esc(s.presets.join('\n'))}</textarea>
+        <div class="row" style="margin-top:6px"><label><input type="checkbox" data-dndon="${l.id}" ${s.dnd.on ? 'checked' : ''}> 勿扰</label><input type="time" data-dndf="${l.id}" value="${s.dnd.from}"> 到 <input type="time" data-dndt="${l.id}" value="${s.dnd.to}"><label><input type="checkbox" data-buz="${l.id}" ${s.buzzer ? 'checked' : ''}> 提示音</label><button data-save="${l.id}">保存</button></div>
+        <div class="err" data-err="${l.id}"></div>
+      </div>
+    </div>`;
+  }).join('') : '<h2>3 · 一对</h2><div class="dim">还没连成一对</div>';
+
+  $('signing').innerHTML = S.signing ? '<span class="ok">有（~/.rcstudio/desklink-ota-key.pem）</span>' : '<span class="warn">没有：开一次 RC Studio 的 LinkHub 会自动生成</span>';
+  $('hubs').textContent = S.hub_urls.join('  ·  ');
+  const sel = $('fwTo'), cur = sel.value; sel.innerHTML = '<option value="all">发给全部</option>' + S.devices.map(d => `<option value="${d.id}">只发 ${esc(d.name || d.id)}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === cur) ? cur : 'all';
+  $('fws').innerHTML = S.firmware.slice().reverse().map(f => `<tr><td>${esc(f.model)}</td><td>${esc(f.version)}</td><td>${Math.round(f.size / 1024)}KB</td><td class="dim">${f.sha256}…</td><td>${f.targets === 'all' ? '全部' : f.targets.map(nameOf).map(esc).join('、')}</td><td class="dim">${hm(f.created)}</td></tr>`).join('') || '<tr><td colspan="6" class="dim">还没发布过</td></tr>';
+  $('log').innerHTML = S.events.slice().reverse().map(({ cursor, event: e }) => `<div><span class="dim">#${cursor} ${hm(e.at)}</span>  ${esc(nameOf(e.from))} → ${TYPE[e.type] || e.type} ${esc(e.data.text || ST[e.data.status] || (e.data.id ? '「' + e.data.id + '」' : ''))}${e.read_at ? ` <span class="ok">✓ ${hm(e.read_at)}</span>` : ''}</div>`).join('') || '<div class="dim">还没有互动</div>';
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target, d = t.dataset;
+  const errEl = id => document.querySelector(`[data-err="${id}"]`);
+  try {
+    if (d.fill) { $('code').value = d.fill; $('name').focus(); }
+    else if (d.del) { if (confirm('解绑这台设备？它的密钥马上作废，要重新配对。')) { await call('DELETE', '/devices/' + d.del); refresh(); } }
+    else if (d.heart) await sendAs(d.heart, { type: 'heart' });
+    else if (d.pre) { const [id, i] = d.pre.split(':'); await sendAs(id, { type: 'message', data: { preset_id: Number(i) } }); }
+    else if (d.say) { const inp = document.querySelector(`[data-text="${d.say}"]`); if (inp.value.trim()) { await sendAs(d.say, { type: 'message', data: { text: inp.value.trim() } }); inp.value = ''; } }
+    else if (d.save) {
+      const id = d.save, q = k => document.querySelector(`[data-${k}="${id}"]`);
+      await call('PATCH', '/links/' + id, { settings: { presets: q('presets').value.split('\n').map(x => x.trim()).filter(Boolean), dnd: { on: q('dndon').checked, from: q('dndf').value, to: q('dndt').value }, buzzer: q('buz').checked } });
+      errEl(id).textContent = ''; refresh();
+    }
+  } catch (x) { const id = d.heart || d.say || d.save || (d.pre || '').split(':')[0]; if (id && errEl(id)) errEl(id).textContent = x.message; else alert(x.message); }
+});
+const sendAs = (id, event) => call('POST', `/links/${id}/events`, { as: document.querySelector(`[data-as="${id}"]`).value, event });
+$('claim').onclick = async () => {
+  try { await call('POST', '/claim', { pair_code: $('code').value, name: $('name').value }); $('code').value = $('name').value = ''; $('claimErr').textContent = ''; refresh(); }
+  catch (e) { $('claimErr').textContent = { bad_code: '配对码不对或过期了（10 分钟有效）', locked: '错太多次，锁 10 分钟' }[e.message] || e.message; }
+};
+$('fwPub').onclick = async () => {
+  try { const to = $('fwTo').value; await call('POST', '/firmware', { model: $('fwModel').value.trim(), version: $('fwVer').value.trim(), file: $('fwFile').value.trim(), targets: to === 'all' ? 'all' : [to] }); $('fwErr').textContent = ''; refresh(); }
+  catch (e) { $('fwErr').textContent = e.message; }
+};
+let t = null;
+function watch() {
+  const w = new WebSocket(`ws://${location.host}/mock/watch`);
+  w.onmessage = () => { clearTimeout(t); t = setTimeout(refresh, 120); };
+  w.onclose = () => setTimeout(watch, 2000);
+}
+refresh(); watch();
+</script>
+</body>
+</html>

@@ -48,5 +48,42 @@
     ],
     "uploadSpeed": 115200,
     "note": "维修站屏幕（普通 ESP32 版）。"
+  },
+  "desk-esp32": {
+    "name": "桌面小屏 demo · ESP32 DevKit + 2.4\" 触摸屏（赛道屏那套）",
+    "fqbn": "esp32:esp32:esp32:PartitionScheme=min_spiffs",
+    "soc": "esp32",
+    "role": "desk",
+    "sketch": "desk_link",
+    "model": "desk-pit-esp32",
+    "libs": [
+      "ArduinoJson",
+      "U8g2_for_Adafruit_GFX",
+      "Adafruit GFX Library",
+      "Adafruit BusIO",
+      "Adafruit ST7735 and ST7789 Library",
+      "Adafruit ILI9341",
+      "XPT2046_Touchscreen"
+    ],
+    "uploadSpeed": 115200,
+    "note": "情侣桌面小屏（RC014）先用赛道屏的硬件做 demo。连 LotionHub desklink（demo 时是 Mac 上的 LinkHub :8095）。第一次 USB 装，之后 OTA。"
+  },
+  "desk-c3": {
+    "name": "桌面小屏 demo · ESP32-C3 SuperMini + 2.4\" 触摸屏",
+    "fqbn": "esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs",
+    "soc": "esp32c3",
+    "role": "desk",
+    "sketch": "desk_link",
+    "model": "desk-pit-c3",
+    "libs": [
+      "ArduinoJson",
+      "U8g2_for_Adafruit_GFX",
+      "Adafruit GFX Library",
+      "Adafruit BusIO",
+      "Adafruit ST7735 and ST7789 Library",
+      "Adafruit ILI9341",
+      "XPT2046_Touchscreen"
+    ],
+    "note": "同上，C3 版。"
   }
 }

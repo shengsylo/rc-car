@@ -30,7 +30,8 @@
 ## 布局
 
 - 启动：`rcstudio`（= `bash start.sh`，第一次自动装这个命令；Finder 双击 `RC Studio.command` 也行）。先只开 RC Studio :8090；驾驶服务器 :8080/:8443 在 Studio 里开关（`server.js` 的 `startDrive/stopDrive`），`rcstudio --drive` 一起开。
-- 根目录：`server.js`（Node，ws :8080 / https :8443）、`ui.html`（驾驶端）、`rc_car.ino`（车的固件）、`pit_display/`（赛道屏固件，targets `pit-c3`/`pit-esp32`，也走 USB 配网）、`flash.sh`/`reflash.sh`/`start.sh`/`logs.sh`、`wiring.html`、`pit_display/`。
+- 根目录：`server.js`（Node，ws :8080 / https :8443）、`ui.html`（驾驶端）、`rc_car.ino`（车的固件）、`pit_display/`（赛道屏固件，targets `pit-c3`/`pit-esp32`，也走 USB 配网）、`flash.sh`/`reflash.sh`/`start.sh`/`logs.sh`、`wiring.html`。
+- 桌面小屏（RC014）：`desk_link/`（固件，targets `desk-esp32`/`desk-c3`，role `desk`）、`linkhub/`（LotionHub desklink 接口的本地替身，:8095，Studio 里开关或 `rcstudio --hub`；`node linkhub/test.js` 测试）。接口照 LotionHub 定的：`/functions/v1/desklink/*`、long-poll、OTA 要 sha256 + ECDSA 签名。签名私钥 `~/.rcstudio/desklink-ota-key.pem`（不进 git），编译时公钥自动写进固件。外壳：`python3 tools/gen_enclosure_desk.py` + `node tools/render_stl.js`。
 - `HANDOFF.md`：历史交接；`PLATFORM_DESIGN.md`：RC Studio 平台设计（Phase 0–6），按它做。
 - `admin.js`：RC Studio 后端（127.0.0.1:8090，WS `/admin` + `/api/*`）。`lib/`：jobs、ports、builds、firmware、projects、secrets。`targets.json`：板子型号（fqbn、芯片）。
 - `studio/`：RC Studio 网页（Vite+React+TS）。改了 `studio/src` 要 `npm run studio:build`，`studio/dist` 提交进 repo（Mac 上不用装 vite）。

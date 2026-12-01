@@ -3,6 +3,7 @@
 # 先开 RC Studio（http://127.0.0.1:8090，只有这台 Mac 能开）；驾驶服务器（8080，车和手机连的）在 Studio 里开关。
 #   rcstudio           开 Studio
 #   rcstudio --drive   Studio + 驾驶服务器一起开
+#   rcstudio --hub     Studio + LinkHub（桌面小屏 demo，:8095）一起开
 # 第一次会自动装 Node.js 和依赖（约 1–2 分钟），之后秒开。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,6 +13,7 @@ STUDIO="http://127.0.0.1:${RC_ADMIN_PORT:-8090}/"
 if curl -s -m 1 -o /dev/null "${STUDIO}api/status" 2>/dev/null; then
   echo "RC Studio 已经开着：${STUDIO}"
   [[ " $* " == *" --drive "* ]] && curl -s -m 5 -X POST -H 'content-type: application/json' -d '{}' "${STUDIO}api/driveStart" >/dev/null && echo "驾驶服务器开了"
+  [[ " $* " == *" --hub "* ]] && curl -s -m 5 -X POST -H 'content-type: application/json' -d '{}' "${STUDIO}api/hubStart" >/dev/null && echo "LinkHub 开了：http://127.0.0.1:8095/"
   open "$STUDIO" 2>/dev/null || true; exit 0
 fi
 
