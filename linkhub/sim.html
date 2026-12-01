@@ -90,35 +90,51 @@ addEventListener('resize', fit); fit();
 async function call(m, p, b, auth = true) {
   const r = await fetch(API + p, { method: m, headers: { 'Content-Type': 'application/json', ...(auth && token ? { Authorization: 'Bearer ' + token } : {}) }, body: b ? JSON.stringify(b) : undefined });
   const j = r.status === 204 ? {} : await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || r.status), { code: r.status });
+  if (!r.ok) throw Object.assign(new Error((j.error && j.error.code) || j.error || r.status), { code: r.status });
   return j;
 }
+let claimed = false, serverDnd = false, lastLinked = null;
+const presetText = v => typeof v === 'string' ? v : (v && (v.text || v.label || v.name)) || '';
 async function auth() {
   if (!store.device_id) {
     center('注册中…');
-    const r = await call('POST', '/register', { hw_id: 'SIM-' + Math.random().toString(16).slice(2, 8).toUpperCase(), model: 'desk-sim', fw: 'web-0.2' }, false);
-    store = { device_id: r.device_id, device_secret: r.device_secret, cursor: '0' }; persist();
+    const r = await call('POST', '/register', { hw_id: 'SIM-' + Math.random().toString(16).slice(2, 8).toUpperCase(), model: 'desk-sim', fw: 'web-0.3' }, false);
+    store = { device_id: r.device_id, device_secret: r.device_secret, cursor: '' }; pairCode = r.pair_code; persist();
   }
-  try { token = (await call('POST', '/token', { device_id: store.device_id, device_secret: store.device_secret, fw: 'web-0.2' }, false)).access_token; }
+  let t;
+  try { t = await call('POST', '/token', { device_id: store.device_id, device_secret: store.device_secret, fw: 'web-0.3' }, false); }
   catch (e) { if (e.code === 401) { store = {}; persist(); return auth(); } throw e; }   // 被解绑 → 重新注册
+  token = t.access_token; claimed = !!t.claimed;
+  if (!claimed && !pairCode) pairCode = (await call('POST', '/pair')).pair_code;   // 重新打开网页：换一个新码
   $('who').textContent = '设备 ' + store.device_id;
 }
-async function refreshMe() { const m = await call('GET', '/me'); link = m.link; pairCode = m.pair_code; if (link) { settings = link.settings; myStatus = m.device.status; } if (!store.cursor || store.cursor === '0') { store.cursor = m.cursor; persist(); } render(); }
-// long-poll：有事件马上回，没有等 25 秒回空的，回完马上再问
+// GET /me：link、对方、presets、dnd_now（照 desklink.md）
+async function refreshMe() {
+  const m = await call('GET', '/me'); claimed = !!m.device.claimed; link = m.link;
+  if (link) { settings = { presets: (link.presets || []).map(presetText), buzzer: link.buzzer !== false }; serverDnd = !!link.dnd_now; }
+  render();
+}
+// long-poll：第一次不带 since 只拿 cursor；之后有事件马上回，没有等 25 秒
 async function pollLoop() {
+  let meAt = 0, pairAt = Date.now() + 600e3;
   while (true) {
     try {
-      if (!token) { await auth(); await refreshMe(); }
+      if (!token) { await auth(); await refreshMe(); meAt = Date.now(); }
+      if (!claimed && Date.now() > pairAt) { try { pairCode = (await call('POST', '/pair')).pair_code; render(); } catch (e) { if (e.code === 409) claimed = true; } pairAt = Date.now() + 600e3; }
+      if (Date.now() - meAt > (claimed && link ? 60e3 : 10e3)) { await refreshMe(); meAt = Date.now(); }   // 在不在线、认领了没有：看 /me
       online = true; header();
-      const r = await call('GET', `/events?since=${store.cursor || 0}&wait=25`);
+      const r = await call('GET', store.cursor ? `/events?since=${encodeURIComponent(store.cursor)}&wait=25` : '/events');
       backoff = 1000;
-      for (const it of r.events) { store.cursor = it.cursor; handle(it.event); }
-      persist();
+      if (lastLinked !== null && r.linked !== lastLinked) { await refreshMe(); meAt = Date.now(); }
+      lastLinked = r.linked;
+      if (!!r.dnd !== serverDnd) { serverDnd = !!r.dnd; header(); if (!serverDnd) next(); }
+      for (const ev of r.events) { store.cursor = ev.cursor; handle(ev); }
+      store.cursor = r.cursor || store.cursor; persist();
     } catch (e) {
       online = false; header();
       if (e.code === 401) { token = null; continue; }
-      if (!link) center('连不上 LinkHub，重试中…', e.message);
-      await new Promise(r => setTimeout(r, backoff)); backoff = Math.min(backoff * 2, 15000);
+      if (!link) center('连不上 LotionHub，重试中…', e.message);
+      await new Promise(r => setTimeout(r, backoff)); backoff = [2000, 5000, 10000, 20000, 30000].find(x => x > backoff) || 30000;
     }
   }
 }
@@ -136,20 +152,21 @@ async function flushOut() {
 const post = (p, b) => { outbox.push([p, b]); flushOut(); };
 
 function handle(ev) {
-  if (ev.type === 'link_changed') { refreshMe(); if (ev.data.claimed && !link) center('已认领 ✓', '等网页把两台连成一对'); }
-  else if (ev.type === 'settings_changed') { settings = ev.data.settings; if (link) link.settings = settings; render(); }
-  else if (ev.type === 'presence') { if (link) { link.peer = ev.data.peer; header(); } }
+  if (ev.type === 'settings_changed') refreshMe();
   else if (ev.type === 'read') { if (lastSent && ev.data.id === lastSent.id) { lastSent.read = ev.at; receipt(); } }
   else if (ev.type === 'status') { if (link && link.peer) { link.peer.status = ev.data.status; header(); } }
   else if (ev.type === 'fw_available') { /* 网页版不用更新 */ }
-  else if ((ev.type === 'heart' || ev.type === 'message') && !ev.read_at) { if (!queue.some(q => q.id === ev.id)) queue.push(ev); if (!dnd()) next(); else header(); }
+  else if ((ev.type === 'heart' || ev.type === 'message') && !ev.read_at) {
+    if (ev.type === 'message' && !ev.data.text && ev.data.preset_id != null) ev.data.text = (settings && settings.presets[ev.data.preset_id]) || '…';   // 只给 preset_id
+    if (!queue.some(q => q.id === ev.id)) queue.push(ev); if (!dnd()) next(); else header();
+  }
 }
 function center(t, s) { $('home').hidden = true; $('msg').style.display = 'flex'; $('msg').innerHTML = `<div class="sub">${esc(t)}</div>` + (s ? `<div class="sub">${esc(s)}</div>` : ''); }
 function render() {
   if (!link) {
     const code = pairCode;
     $('home').hidden = true; $('msg').style.display = 'flex';
-    $('msg').innerHTML = code ? `<div class="sub">配对码</div><div class="code">${code}</div><div class="sub">在 LotionHub「添加设备」输入 · 10 分钟有效</div>` : `<div class="sub">已认领 ✓</div><div class="sub">等网页把两台连成一对</div>`;
+    $('msg').innerHTML = !claimed && code ? `<div class="sub">配对码</div><div class="code">${code}</div><div class="sub">LotionHub「工具 → 桌面小屏」输入 · 10 分钟有效</div>` : `<div class="sub">已认领 ✓</div><div class="sub">等网页把两台连成一对</div>`;
     return;
   }
   $('msg').style.display = 'none'; $('home').hidden = false;
@@ -178,11 +195,7 @@ function sendEv(type, data, label) {
   post('/events', { id, type, data });
   if (type !== 'status') { lastSent = { id, label, at: new Date().toISOString(), read: null }; receipt(); toast(type === 'heart' ? '已送出 ❤' : '已送出'); }
 }
-function dnd() {
-  const d = settings && settings.dnd; if (!d || !d.on) return false;
-  const now = hm(), a = d.from, b = d.to;
-  return a <= b ? now >= a && now < b : now >= a || now < b;
-}
+function dnd() { return serverDnd; }   // 勿扰由服务器算：/me 的 dnd_now、poll 的 dnd
 function next() {
   if (showing || !queue.length) return;
   showing = queue.shift(); const ev = showing, o = $('over');

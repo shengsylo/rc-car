@@ -3,11 +3,13 @@
 //   正式地址  https://<项目>.supabase.co/functions/v1/desklink/<路径>（只走 HTTPS 443）
 //   这里      http://<Mac>:8095/functions/v1/desklink/<路径>（只在家里局域网 demo / 自动测试）
 //
-// 设备接口（跟正式环境一模一样）：
-//   POST /register  · POST /token · GET /me · GET /events?since=&wait=25（long-poll）
-//   POST /events（heart / message / status / doodle）· POST /read · GET /firmware?model=&current=
-// 服务器 → 设备的事件：对方的 heart/message/status/doodle、read（我发的被看了）、
-//   settings_changed、link_changed、presence（对方上线/离线）、fw_available
+// 设备接口（照 https://lotionhub.com/devkit/desklink.md，LotionHub 已经做好的正式接口）：
+//   POST /register · POST /token（回 claimed）· POST /pair（没认领时换新配对码）· GET /me
+//   GET /events?since=&wait=25（long-poll；第一次不带 since 只给 cursor；回 events[]、cursor、linked、dnd?）
+//   POST /events（一个或 {events:[1–10]} → sent[]）· POST /read（{id} 或 {ids}）· GET /firmware?model=&current=
+// 事件字段直接放在每一项上：{cursor, id, type, from, at, data, read_at}
+// 服务器 → 设备：对方的 heart/message/status/doodle、read、settings_changed（再 GET /me）、fw_available
+// 勿扰时段服务器扣住 heart/message/status/doodle，时段结束再给。错误格式 {error:{code,message}}
 //
 // /mock/* 是「LotionHub 网站」那部分的替身（认领、连成一对、勿扰、短句、发布固件），只给本机。
 // 正式环境这部分用 LotionHub 自己的登录和网页，不是接口。
@@ -56,7 +58,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
   const lastPoll = new Map();      // dev → 时间
   const wasOnline = new Map();
   const watchers = new Set();
-  const rate = new Map(), claimFails = new Map(), regRate = new Map();
+  const rate = new Map(), claimFails = new Map(), regRate = new Map(), pairRate = new Map();
   const downloads = new Map();     // 下载令牌 → { file, exp }
 
   // ---------- 小工具 ----------
@@ -78,19 +80,49 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     if (a.length >= max) { map.set(key, a); return true; }
     a.push(t); map.set(key, a); return false;
   }
+  // 照 LotionHub desklink.md 的 GET /me
+  function dndNow(l) {
+    const d = l && l.settings.dnd; if (!d || !d.on) return false;
+    const t = new Date(now()), hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return d.from <= d.to ? hm >= d.from && hm < d.to : hm >= d.from || hm < d.to;
+  }
   function me(devId) {
-    const d = db.devices[devId]; const l = linkOf(devId); const pair = freshPair(d);
-    return { device: devView(devId), link: linkView(l, devId), pair_code: pair ? pair.code : null, pair_expires_in: pair ? Math.round((pair.exp - now()) / 1000) : null, cursor: String(db.seq) };
+    const d = db.devices[devId]; const l = linkOf(devId); const p = l && db.devices[peerOf(l, devId)];
+    return {
+      device: { id: devId, name: d.name || null, fw: d.fw, claimed: !!d.claimed, enabled: d.enabled !== false, status: d.status || 'free' },
+      link: l ? {
+        id: l.id,
+        peer: { id: peerOf(l, devId), name: p.name || null, online: online(peerOf(l, devId)), last_seen: p.lastSeen || null, status: p.status || 'free' },
+        presets: l.settings.presets, countdown: l.settings.countdown || [],
+        dnd: l.settings.dnd.on ? [{ from: l.settings.dnd.from, to: l.settings.dnd.to }] : [],
+        buzzer: l.settings.buzzer, dnd_now: dndNow(l),
+      } : null,
+      server_time: iso(),
+    };
   }
 
   // ---------- 事件 ----------
   // 设备能拿到的：给它的系统事件 + 同一对里对方发的（最近 30 天）
+  const HELD = ['heart', 'message', 'status', 'doodle'];   // 勿扰时段服务器扣住这几种，时段结束再给
   const visible = (devId, e) => {
     if (Date.parse(e.at) < now() - DEVICE_WINDOW) return false;
     if (e.to) return e.to === devId;
-    const l = linkOf(devId); return !!l && e.link === l.id && e.from !== devId;
+    const l = linkOf(devId); if (!l || e.link !== l.id || e.from === devId) return false;
+    return !(HELD.includes(e.type) && dndNow(l));
   };
-  const eventsFor = (devId, since) => { const s = Number(since) || 0; return db.events.filter(e => Number(e.cursor) > s && visible(devId, e)).slice(-200).map(e => ({ cursor: e.cursor, event: pub(e) })); };
+  const flat = e => ({ cursor: e.cursor, ...pub(e) });   // 跟正式环境一样：事件字段直接放在每一项上
+  // 有勿扰扣住的就不能跳过它们：cursor 只推进到第一条被扣住的前面
+  function eventsFor(devId, since) {
+    const s = Number(since) || 0, out = [];
+    for (const e of db.events) {
+      if (Number(e.cursor) <= s) continue;
+      if (visible(devId, e)) { out.push(flat(e)); continue; }
+      const l = linkOf(devId);
+      if (l && e.link === l.id && e.from !== devId && HELD.includes(e.type) && dndNow(l) && Date.parse(e.at) >= now() - DEVICE_WINDOW) break;
+    }
+    return out.slice(-200);
+  }
+  const pollReply = (devId, evs, since) => { const l = linkOf(devId); const r = { events: evs, cursor: evs.length ? evs[evs.length - 1].cursor : String(since), linked: !!l }; if (dndNow(l)) r.dnd = true; return r; };
   function push(ev) {
     ev.cursor = String(++db.seq); db.events.push(ev); save();
     for (const [dev, p] of polls) if (visible(dev, ev)) flush(dev);
@@ -102,7 +134,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     const p = polls.get(dev); if (!p) return;
     const evs = eventsFor(dev, p.since); if (!evs.length) return;
     polls.delete(dev); clearTimeout(p.timer); lastPoll.set(dev, now());
-    sendJson(p.res, 200, { events: evs, cursor: evs[evs.length - 1].cursor });
+    sendJson(p.res, 200, pollReply(dev, evs, p.since));
   }
   function addUserEvent(from, raw, viaWeb) {
     const l = linkOf(from);
@@ -144,9 +176,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
   function presenceCheck(dev) {
     const on = online(dev); if (wasOnline.get(dev) === on) return;
     wasOnline.set(dev, on);
-    const p = peerOf(linkOf(dev), dev);
-    if (p) sys(p, 'presence', { peer: devView(dev) });
-    toWatch({ op: 'presence', device: devView(dev) });
+    toWatch({ op: 'presence', device: devView(dev) });   // 正式环境不发 presence 事件：在不在线看 /me
   }
   const pt = setInterval(() => { for (const id of Object.keys(db.devices)) presenceCheck(id); }, presenceEvery); pt.unref && pt.unref();
 
@@ -190,27 +220,50 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     }
     const tok = crypto.randomBytes(24).toString('base64url');
     tokens.set(tok, { dev: b.device_id, exp: now() + TOKEN_TTL }); save(); toWatch({ op: 'state' });
-    return [200, { access_token: tok, expires_in: TOKEN_TTL / 1000 }];
+    return [200, { access_token: tok, expires_in: TOKEN_TTL / 1000, claimed: !!d.claimed }];
   });
+  // 还没认领：每 10 分钟拿一个新配对码；认领后 409
+  on('POST', BASE + '/pair', (req, b, dev) => {
+    const d = db.devices[dev];
+    if (d.claimed) return [409, { error: 'already_claimed' }];
+    if (limited(pairRate, dev, 12, 3600e3)) return [429, { error: 'rate_limited' }];
+    d.pair = null; const p = freshPair(d);
+    return [200, { pair_code: p.code, pair_expires_in: PAIR_TTL / 1000 }];
+  }, { dev: true });
   on('GET', BASE + '/me', (req, b, dev) => [200, me(dev)], { dev: true });
   on('GET', BASE + '/events', (req, b, dev, m, u, res) => {
-    const since = u.searchParams.get('since') || '0';
-    const wait = Math.min(25, Math.max(0, Number(u.searchParams.get('wait') || 0)));
     lastPoll.set(dev, now());
+    if (!u.searchParams.has('since')) return [200, pollReply(dev, [], String(db.seq))];   // 第一次不带 since：只给 cursor，不回放历史
+    const since = u.searchParams.get('since');
+    const wait = Math.min(25, Math.max(0, Number(u.searchParams.get('wait') || 0)));
     const evs = eventsFor(dev, since);
-    if (evs.length || !wait) return [200, { events: evs, cursor: evs.length ? evs[evs.length - 1].cursor : String(since) }];
-    const old = polls.get(dev); if (old) { clearTimeout(old.timer); sendJson(old.res, 200, { events: [], cursor: old.since }); }   // 同一台只留最新一个
-    const timer = setTimeout(() => { if (polls.get(dev) && polls.get(dev).res === res) { polls.delete(dev); lastPoll.set(dev, now()); sendJson(res, 200, { events: [], cursor: since }); } }, wait * 1000);
+    if (evs.length || !wait) return [200, pollReply(dev, evs, since)];
+    const old = polls.get(dev); if (old) { clearTimeout(old.timer); sendJson(old.res, 200, pollReply(dev, [], old.since)); }   // 同一台只留最新一个
+    const timer = setTimeout(() => { if (polls.get(dev) && polls.get(dev).res === res) { polls.delete(dev); lastPoll.set(dev, now()); sendJson(res, 200, pollReply(dev, [], since)); } }, wait * 1000);
     polls.set(dev, { res, timer, since });
     res.on('close', () => { const p = polls.get(dev); if (p && p.res === res) { clearTimeout(p.timer); polls.delete(dev); lastPoll.set(dev, now()); } });
     presenceCheck(dev);
     return null;   // 晚点回
   }, { dev: true });
+  // 一个事件，或 {events:[1–10 个]}；回 sent[{id, cursor, dup}]
   on('POST', BASE + '/events', (req, b, dev) => {
-    const r = addUserEvent(dev, b.event || b, false);
-    return r.error ? [r.code, { error: r.error }] : [200, { ok: true, cursor: r.event.cursor, dup: !!r.dup }];
+    if (db.devices[dev].enabled === false) return [403, { error: 'disabled' }];
+    const list = Array.isArray(b.events) ? b.events : [b.event || b];
+    if (!list.length || list.length > 10) return [400, { error: 'bad_batch' }];
+    const sent = [];
+    for (const e of list) {
+      const r = addUserEvent(dev, e, false);
+      if (r.error) return [r.code, { error: r.error }];
+      sent.push({ id: r.event.id, cursor: r.event.cursor, dup: !!r.dup });
+    }
+    return [200, { sent }];
   }, { dev: true });
-  on('POST', BASE + '/read', (req, b, dev) => { const r = markRead(dev, b.id); return r.error ? [r.code, { error: r.error }] : [200, r]; }, { dev: true });
+  on('POST', BASE + '/read', (req, b, dev) => {
+    const ids = Array.isArray(b.ids) ? b.ids : [b.id];
+    let n = 0;
+    for (const id of ids) { const r = markRead(dev, id); if (r.error && ids.length === 1) return [r.code, { error: r.error }]; if (r.ok && !r.dup) n++; }
+    return [200, { read: n }];
+  }, { dev: true });
   on('GET', BASE + '/firmware', (req, b, dev, m, u) => {
     const model = u.searchParams.get('model') || db.devices[dev].model, cur = u.searchParams.get('current') || db.devices[dev].fw;
     const fw = db.firmware.filter(f => f.model === model && (f.targets === 'all' || f.targets.includes(dev)) && newer(f.version, cur))
@@ -232,12 +285,11 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     if (!id) { f.n++; if (f.n >= 5) { f.until = now() + 600e3; f.n = 0; } claimFails.set(ip, f); return [404, { error: 'bad_code' }]; }
     claimFails.delete(ip);
     const d = db.devices[id]; d.claimed = true; d.name = String(b.name || '').trim().slice(0, 16) || id; d.pair = null; save();
-    sys(id, 'link_changed', { claimed: true });
     return [200, { device: devView(id) }];
   }, { web: true });
   on('DELETE', '/mock/devices/:id', (req, b, dev, m) => {
     const id = m.groups.id; if (!db.devices[id]) return [404, { error: 'not_found' }];
-    const l = linkOf(id); if (l) { delete db.links[l.id]; const p = peerOf(l, id); if (p) sys(p, 'link_changed', { linked: false }); }
+    const l = linkOf(id); if (l) { delete db.links[l.id]; }
     for (const [k, t] of tokens) if (t.dev === id) tokens.delete(k);   // 解绑 = 马上作废
     const p = polls.get(id); if (p) { clearTimeout(p.timer); polls.delete(id); sendJson(p.res, 401, { error: 'revoked' }); }
     delete db.devices[id]; save(); toWatch({ op: 'state' });
@@ -250,7 +302,6 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     const id = rid('lnk_', 4);
     db.links[id] = { id, devices: ds, created: iso(), settings: { presets: [...DEFAULT_PRESETS], dnd: { on: false, from: '22:00', to: '08:00' }, buzzer: true, countdown: null } };
     save();
-    for (const d of ds) sys(d, 'link_changed', { linked: true });
     return [201, { link: linkView(db.links[id]) }];
   }, { web: true });
   on('PATCH', '/mock/links/:id', (req, b, dev, m) => {
@@ -269,7 +320,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     }
     if (s.buzzer != null) l.settings.buzzer = !!s.buzzer;
     save();
-    for (const d of l.devices) sys(d, 'settings_changed', { settings: l.settings });
+    for (const d of l.devices) sys(d, 'settings_changed', {});   // 正式环境：收到后再 GET /me
     return [200, { link: linkView(l) }];
   }, { web: true });
   on('POST', '/mock/links/:id/events', (req, b, dev, m) => {
@@ -302,7 +353,7 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
     const tg = targets === 'all' || !targets || (Array.isArray(targets) && !targets.length) ? 'all' : [].concat(targets).map(String);
     const fw = { model, version, sha256: sha(bin), size: bin.length, sig, file, targets: tg, created: iso() };
     db.firmware.push(fw); save();
-    for (const [id, d] of Object.entries(db.devices)) if (d.model === model && (tg === 'all' || tg.includes(id)) && newer(version, d.fw)) sys(id, 'fw_available', { version });
+    for (const [id, d] of Object.entries(db.devices)) if (d.model === model && (tg === 'all' || tg.includes(id)) && newer(version, d.fw)) sys(id, 'fw_available', { model, version });
     log(`[desklink] 发布固件 ${model} ${version}（${Math.round(bin.length / 1024)}KB）→ ${tg === 'all' ? '全部' : tg.join(',')}`);
     toWatch({ op: 'state' });
     return { fw: { ...fw, file: undefined } };
@@ -382,7 +433,10 @@ function createHub({ dir, port = 8095, host = '0.0.0.0', log = () => { }, now = 
 
 function sendJson(res, code, obj) {
   if (res.headersSent || res.writableEnded) return;
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  if (obj && typeof obj.error === 'string') obj = { ...obj, error: { code: obj.error, message: obj.error } };   // 正式环境的错误格式
+  const h = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (code === 429) h['Retry-After'] = '10';
+  res.writeHead(code, h);
   res.end(obj == null ? '' : JSON.stringify(obj));
 }
 function body(req) { return new Promise((res, rej) => { let s = ''; req.on('data', d => { s += d; if (s.length > 12e6) { rej(new Error('too big')); req.destroy(); } }); req.on('end', () => res(s)); }); }

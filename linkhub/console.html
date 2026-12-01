@@ -78,7 +78,7 @@ const TYPE = { heart: '❤ 想你', message: '💬', read: '✓ 已读', status:
 let S = null;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hm = iso => new Date(iso).toLocaleTimeString('zh', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-async function call(m, p, b) { const r = await fetch(API + p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; }
+async function call(m, p, b) { const r = await fetch(API + p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error((j.error && j.error.code) || j.error || r.status); return j; }
 async function refresh() { S = await call('GET', '/state'); draw(); }
 const nameOf = id => { const d = S.devices.find(x => x.id === id); return d ? (d.name || d.id) : id; };
 

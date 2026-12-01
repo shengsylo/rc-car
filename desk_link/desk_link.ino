@@ -1,14 +1,14 @@
 /*
- * Desk Link — 情侣桌面小屏 v0.2（RC014）
+ * Desk Link — 情侣桌面小屏 v0.3（RC014）
  *
  * 第一版跑在赛道屏那套硬件上做 demo：ESP32（DevKit 或 C3 SuperMini）+ 2.4" SPI TFT 320x240 + XPT2046 触摸。
  * LILYGO T-Display-S3 AMOLED 1.64" 到货后加 desk-s3 型号（同一套逻辑，换屏幕驱动）。
  *
- * 连 LotionHub 的 desklink 服务器函数（照 LotionHub 团队 2026-12-01 的回复）：
- *   正式：https://<项目>.supabase.co/functions/v1/desklink   demo：http://<Mac>:8095/functions/v1/desklink（linkhub/hub.js）
- *   POST /register → 屏幕显示 6 位配对码 → 网页认领 + 连成一对
- *   POST /token（报 fw 版本）· GET /me · GET /events?since=&wait=25（long-poll，有事件马上回）
- *   POST /events（heart / message / status）· POST /read · GET /firmware（OTA）
+ * 连 LotionHub 的 desklink（照 https://lotionhub.com/devkit/desklink.md，LotionHub 已经上线）：
+ *   正式：https://azvbzirvstheblewgxpq.supabase.co/functions/v1/desklink   本机替身：http://<Mac>:8095/functions/v1/desklink
+ *   POST /register → 屏幕显示 6 位配对码 → LotionHub 网页「工具 → 桌面小屏」认领 + 连成一对；没认领时每 10 分钟 POST /pair 换码
+ *   POST /token（报 fw，回 claimed）· GET /me · GET /events（第一次不带 since 只拿 cursor）→ ?since=&wait=25（long-poll）
+ *   POST /events（heart / message / status）· POST /read · GET /firmware（OTA）· 勿扰由服务器扣住消息（dnd / dnd_now）
  *
  * 画面：长按心 1 秒 = 想你 · 点快捷短句 = 发一句 · 收到 → 全屏显示，点一下回已读 · 「他看到了 14:32」
  *       点右上角换我的状态 · 勿扰时段不亮不响、消息排队 · 断线带 cursor 重问补收
@@ -51,7 +51,7 @@
 #endif
 
 // ================== 配置 ==================
-const char* DESK_VERSION = "0.2.0";
+const char* DESK_VERSION = "0.3.0";
 #if CONFIG_IDF_TARGET_ESP32C3        // 型号名：LotionHub 按它发对的固件（C3 和 ESP32 的固件不能混）
 const char* MODEL = "desk-pit-c3";
 #else
@@ -104,8 +104,9 @@ Preferences prefs, dprefs;
 // ---------------- 配置 / 状态 ----------------
 char cfgSsid[33] = "", cfgPass[65] = "", cfgHost[33] = "", cfgIp[40] = "", cfgHub[120] = "";
 bool provisioned = false;
-char devId[24] = "", devSecret[48] = "";
-volatile uint32_t cursorN = 0;
+char devId[48] = "", devSecret[128] = "";
+char cursorS[40] = "";          // LotionHub 的 cursor 是字符串，不能当数字算
+volatile bool claimed = false;
 char hubBase[128] = "";          // 例：https://xxx.supabase.co/functions/v1/desklink
 
 enum Screen { SC_BOOT, SC_NOWIFI, SC_CONNECTING, SC_PAIR, SC_CLAIMED, SC_HOME, SC_OVERLAY, SC_OTA };
@@ -118,7 +119,7 @@ bool linked = false;
 char peerName[40] = "对方", peerStatus[10] = "free"; bool peerOnline = false;
 char myStatus[10] = "free";
 char presets[8][40]; int nPresets = 0;
-bool dndOn = false, buzzerOn = true; char dndFrom[6] = "22:00", dndTo[6] = "08:00";
+bool dndOn = false, buzzerOn = true;   // 勿扰由服务器算（/me 的 dnd_now、poll 的 dnd），服务器也会扣住消息
 char pairCode[8] = "";
 char lastId[41] = "", lastLabel[48] = "", lastAt[6] = "", lastReadAt[6] = "";
 struct Inc { char id[41]; bool heart; char text[184]; char at[6]; };
@@ -161,11 +162,7 @@ void nowHM(char* out) {
   if (!timeOk()) { strcpy(out, "--:--"); return; }
   time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm); snprintf(out, 6, "%02d:%02d", tm.tm_hour, tm.tm_min);
 }
-bool inDnd() {
-  if (!dndOn || !timeOk()) return false;
-  char n[6]; nowHM(n);
-  return strcmp(dndFrom, dndTo) <= 0 ? (strcmp(n, dndFrom) >= 0 && strcmp(n, dndTo) < 0) : (strcmp(n, dndFrom) >= 0 || strcmp(n, dndTo) < 0);
-}
+bool inDnd() { return dndOn; }
 const char* stLabel(const char* s) {
   if (!strcmp(s, "busy")) return "忙"; if (!strcmp(s, "meeting")) return "开会"; if (!strcmp(s, "off")) return "下班了"; return "有空";
 }
@@ -315,7 +312,7 @@ void render() {
 #ifndef DESK_HOST
 QueueHandle_t inQ, outQ;        // 网络 → 画面（JSON 字符串）；画面 → 网络（"路径\n内容"）
 SemaphoreHandle_t authMx;
-char token[64] = ""; volatile bool tokenBad = true;
+char token[600] = ""; volatile bool tokenBad = true; volatile uint32_t tokenAt = 0;   // 令牌长度文件没写，可能是 JWT，留大一点
 volatile bool needMe = true, fwDue = false;
 bool otaPending = false; int otaFails = 0;
 // 让 Arduino 不要自己标记成功：换令牌成功才算（esp_ota_mark_app_valid_cancel_rollback）
@@ -343,16 +340,19 @@ int request(Conn& c, const char* method, const char* path, const String& body, S
   return code;
 }
 
-void forgetDevice() { dprefs.clear(); devId[0] = devSecret[0] = 0; cursorN = 0; tokenBad = true; needMe = true; }
+void forgetDevice() { dprefs.clear(); devId[0] = devSecret[0] = 0; cursorS[0] = 0; tokenBad = true; needMe = true; claimed = false; }
+void saveCursor(const char* c) { if (c && *c && strcmp(c, cursorS)) { copyStr(cursorS, c, sizeof(cursorS)); dprefs.putString("cursor", cursorS); } }
+void toUiPair(const char* code) { JsonDocument d; d["k"] = "pair"; d["code"] = code; String s; serializeJson(d, s); toUi(s); }
 
 bool registerDevice(Conn& c) {
   JsonDocument d; d["hw_id"] = WiFi.macAddress(); d["model"] = MODEL; d["fw"] = DESK_VERSION;
   String b, r; serializeJson(d, b);
   int code = request(c, "POST", "/register", b, &r, false);
-  if (code != 201) { Serial.printf("desk: register %d\n", code); return false; }
+  if (code != 201 && code != 200) { Serial.printf("desk: register %d %s\n", code, r.c_str()); return false; }
   JsonDocument j; if (deserializeJson(j, r)) return false;
   copyStr(devId, j["device_id"] | "", sizeof(devId)); copyStr(devSecret, j["device_secret"] | "", sizeof(devSecret));
-  dprefs.putString("id", devId); dprefs.putString("secret", devSecret); dprefs.putUInt("cursor", 0); cursorN = 0;
+  dprefs.putString("id", devId); dprefs.putString("secret", devSecret); dprefs.remove("cursor"); cursorS[0] = 0;
+  if (j["pair_code"].is<const char*>()) toUiPair(j["pair_code"]);
   Serial.printf("desk: registered %s\n", devId);   // 密钥不打印
   return true;
 }
@@ -365,7 +365,8 @@ bool doAuth(Conn& c) {
   if (code == 401) { Serial.println("desk: 密钥作废（被解绑）→ 重新注册"); forgetDevice(); return false; }
   if (code != 200) { Serial.printf("desk: token %d\n", code); return false; }
   JsonDocument j; if (deserializeJson(j, r)) return false;
-  xSemaphoreTake(authMx, portMAX_DELAY); copyStr(token, j["access_token"] | "", sizeof(token)); tokenBad = false; xSemaphoreGive(authMx);
+  xSemaphoreTake(authMx, portMAX_DELAY); copyStr(token, j["access_token"] | "", sizeof(token)); tokenBad = false; tokenAt = millis(); xSemaphoreGive(authMx);
+  bool was = claimed; claimed = j["claimed"] | false; if (claimed != was) needMe = true;
   if (otaPending) {   // 新版能连上 /token → 标记成功，取消回滚
     esp_ota_mark_app_valid_cancel_rollback(); otaPending = false; otaFails = 0;
     toUi("{\"k\":\"ota\",\"state\":\"valid\"}"); Serial.println("desk: 新固件确认 OK");
@@ -436,9 +437,10 @@ void checkFirmware(Conn& c) {
   delay(1500); ESP.restart();
 }
 
-// ---------- long-poll 任务 ----------
+// ---------- long-poll 任务（照 desklink.md：/token → /me → 事件循环）----------
+uint32_t nextBackoff(uint32_t b) { return b < 2000 ? 2000 : b < 5000 ? 5000 : b < 10000 ? 10000 : b < 20000 ? 20000 : 30000; }   // 1、2、5、10…最多 30 秒
 void pollTask(void*) {
-  Conn c; uint32_t backoff = 1000, fwNext = 0; bool wasUp = false;
+  Conn c; uint32_t backoff = 1000, fwNext = 0, pairNext = 0, meNext = 0; bool wasUp = false, lastLinked = false, lastDnd = false, first = true;
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) {
       netUp = false;
@@ -446,41 +448,66 @@ void pollTask(void*) {
       if (millis() - wifiLost > 30000) { wifiLost = 0; connectFailed(); }   // 30 秒连不上 WiFi 也算一次
       vTaskDelay(pdMS_TO_TICKS(500)); continue;
     }
-    if (tokenBad && !doAuth(c)) {
+    if ((tokenBad || millis() - tokenAt > 50UL * 60 * 1000) && !doAuth(c)) {   // 令牌每 50 分钟换一次
       netUp = false; connectFailed();
       char m[64]; snprintf(m, sizeof(m), "连不上 LotionHub，%us 后重试", (unsigned)(backoff / 1000)); toUiStatus(m);
-      vTaskDelay(pdMS_TO_TICKS(backoff)); backoff = min<uint32_t>(backoff * 2, 30000); continue;
+      vTaskDelay(pdMS_TO_TICKS(backoff)); backoff = nextBackoff(backoff); continue;
     }
-    if (needMe) {
-      String r; int code = request(c, "GET", "/me", "", &r, true);
+    String r; int code;
+    // 还没认领：每 10 分钟换一个新配对码（刚注册的那个已经送到画面）
+    if (!claimed && (int32_t)(millis() - pairNext) >= 0) {
+      if (first && pairNext == 0) pairNext = millis() + 600000UL;   // 刚注册拿到的码先用着
+      else {
+        code = request(c, "POST", "/pair", "", &r, true);
+        if (code == 401) { tokenBad = true; continue; }
+        if (code == 200) { JsonDocument j; if (!deserializeJson(j, r)) toUiPair(j["pair_code"] | ""); pairNext = millis() + 600000UL; }
+        else if (code == 409) { claimed = true; needMe = true; }
+        else pairNext = millis() + 30000;
+      }
+    }
+    // /me：开机、settings_changed、linked 变了、每 5 分钟（没认领时每 20 秒，认领了马上换画面）
+    if (needMe || (int32_t)(millis() - meNext) >= 0) {
+      code = request(c, "GET", "/me", "", &r, true);
       if (code == 401) { tokenBad = true; continue; }
       if (code == 200) {
-        needMe = false;
-        JsonDocument j; if (!deserializeJson(j, r)) { if (!cursorN) { cursorN = atol(j["cursor"] | "0"); dprefs.putUInt("cursor", cursorN); } j["k"] = "me"; String s; serializeJson(j, s); toUi(s); }
-      } else { vTaskDelay(pdMS_TO_TICKS(backoff)); backoff = min<uint32_t>(backoff * 2, 30000); continue; }
+        needMe = false; meNext = millis() + (claimed ? 300000UL : 20000UL);
+        JsonDocument j;
+        if (!deserializeJson(j, r)) {
+          { bool c0 = claimed; claimed = j["device"]["claimed"] | c0; } lastLinked = !j["link"].isNull();
+          dndNow = j["link"]["dnd_now"] | false;
+          j["k"] = "me"; String s; serializeJson(j, s); toUi(s);
+        }
+      } else { vTaskDelay(pdMS_TO_TICKS(backoff)); backoff = nextBackoff(backoff); continue; }
     }
     if (fwDue || (int32_t)(millis() - fwNext) >= 0) { fwNext = millis() + FW_EVERY_MS; checkFirmware(c); }
-    char path[64]; snprintf(path, sizeof(path), "/events?since=%lu&wait=25", (unsigned long)cursorN);
-    String r; int code = request(c, "GET", path, "", &r, true, 35000);
+    // 事件：第一次不带 since（只拿 cursor，不回放历史），之后 since=<cursor>&wait=25
+    char path[96];
+    if (!cursorS[0]) snprintf(path, sizeof(path), "/events");
+    else snprintf(path, sizeof(path), "/events?since=%s&wait=25", cursorS);
+    code = request(c, "GET", path, "", &r, true, 35000);
+    first = false;
     if (code == 401) { tokenBad = true; continue; }
     if (code != 200) {
       netUp = false; if (wasUp) { toUi("{\"k\":\"net\",\"up\":false}"); wasUp = false; }
-      vTaskDelay(pdMS_TO_TICKS(backoff)); backoff = min<uint32_t>(backoff * 2, 30000); continue;
+      uint32_t w = code == 429 ? 10000 : code == 503 ? 3000 : backoff;
+      vTaskDelay(pdMS_TO_TICKS(w)); backoff = nextBackoff(backoff); continue;
     }
     backoff = 1000; netUp = true; if (!wasUp) { toUi("{\"k\":\"net\",\"up\":true}"); wasUp = true; }
     JsonDocument j; if (deserializeJson(j, r)) continue;
+    bool linked = j["linked"] | false; if (linked != lastLinked) { lastLinked = linked; needMe = true; }
+    bool dnd = j["dnd"] | false;
+    if (dnd != lastDnd) { lastDnd = dnd; dndNow = dnd; JsonDocument d; d["k"] = "dnd"; d["on"] = dnd; String s; serializeJson(d, s); toUi(s); }
     for (JsonVariant it : j["events"].as<JsonArray>()) {
-      const char* t = it["event"]["type"] | "";
-      if (!strcmp(t, "link_changed")) needMe = true;
-      if (!strcmp(t, "fw_available")) fwDue = true;
-      JsonDocument e; e["k"] = "ev"; e["event"] = it["event"]; String s; serializeJson(e, s); toUi(s);
-      cursorN = atol(it["cursor"] | "0");
+      const char* t = it["type"] | "";
+      if (!strcmp(t, "settings_changed")) needMe = true;
+      else if (!strcmp(t, "fw_available")) fwDue = true;
+      else { JsonDocument e; e["k"] = "ev"; e["event"] = it; String s; serializeJson(e, s); toUi(s); }
+      saveCursor(it["cursor"] | "");
     }
-    if (j["cursor"].is<const char*>()) { uint32_t c2 = atol(j["cursor"]); if (c2 > cursorN) cursorN = c2; }
-    dprefs.putUInt("cursor", cursorN);
+    saveCursor(j["cursor"] | "");
   }
 }
-// ---------- 发送任务：按顺序发，断线就等着重试（事件 id 自己生成，服务器去重） ----------
+// ---------- 发送任务：按顺序发，直到 200（事件 id 自己生成，服务器按 id 去重，重发安全） ----------
 void sendTask(void*) {
   Conn c; char* item = nullptr;
   for (;;) {
@@ -490,9 +517,14 @@ void sendTask(void*) {
     *nl = 0; String path = item, body = nl + 1; *nl = '\n';
     String r; int code = request(c, "POST", path.c_str(), body, &r, true);
     if (code == 401) { tokenBad = true; continue; }
-    if (code < 0 || code >= 500) { vTaskDelay(pdMS_TO_TICKS(1500)); continue; }   // 等网络回来再发同一条
-    if (code == 429) toUi("{\"k\":\"err\",\"error\":\"rate_limited\"}");
-    else if (code >= 400) Serial.printf("desk: %s → %d %s\n", path.c_str(), code, r.c_str());
+    if (code < 0 || code >= 500) { vTaskDelay(pdMS_TO_TICKS(2000)); continue; }   // 等网络回来再发同一条
+    if (code == 429) { toUi("{\"k\":\"err\",\"error\":\"rate_limited\"}"); vTaskDelay(pdMS_TO_TICKS(10000)); continue; }
+    if (code >= 400) {
+      JsonDocument e; String ec = "error";
+      if (!deserializeJson(e, r)) ec = String((const char*)(e["error"]["code"] | "error"));
+      JsonDocument d; d["k"] = "err"; d["error"] = ec; String s; serializeJson(d, s); toUi(s);
+      Serial.printf("desk: %s → %d %s\n", path.c_str(), code, r.c_str());
+    }
     free(item); item = nullptr;
   }
 }
@@ -520,21 +552,23 @@ void hubFromCfg() {
 }
 
 // ======================= 画面任务：处理网络消息 =======================
-void applySettings(JsonVariant s) {
-  if (s.isNull()) return;
-  nPresets = 0; for (JsonVariant v : s["presets"].as<JsonArray>()) { if (nPresets >= 8) break; copyStr(presets[nPresets++], v | "", 40); }
-  dndOn = s["dnd"]["on"] | false; copyStr(dndFrom, s["dnd"]["from"] | "22:00", 6); copyStr(dndTo, s["dnd"]["to"] | "08:00", 6);
-  buzzerOn = s["buzzer"] | true;
-}
-void applyLink(JsonVariant link) {
+// presets 的格式文件没写死：字符串，或 {text}/{label}/{name}，都认
+const char* presetText(JsonVariant v) { if (v.is<const char*>()) return v.as<const char*>(); return v["text"] | (v["label"] | (v["name"] | "")); }
+void applyMe(JsonVariant m) {
+  { bool c0 = claimed; claimed = m["device"]["claimed"] | c0; }
+  JsonVariant link = m["link"];
   if (link.isNull()) { linked = false; return; }
   linked = true;
   JsonVariant p = link["peer"];
-  copyStr(peerName, p["name"] | "对方", sizeof(peerName)); copyStr(peerStatus, p["status"] | "free", sizeof(peerStatus)); peerOnline = p["online"] | false;
-  applySettings(link["settings"]);
+  copyStr(peerName, p["name"] | "对方", sizeof(peerName)); peerOnline = p["online"] | false;
+  if (p["status"].is<const char*>()) copyStr(peerStatus, p["status"], sizeof(peerStatus));
+  if (link["presets"].is<JsonArray>()) { nPresets = 0; for (JsonVariant v : link["presets"].as<JsonArray>()) { if (nPresets >= 8) break; copyStr(presets[nPresets++], presetText(v), 40); } }
+  dndOn = link["dnd_now"] | false;
+  buzzerOn = link["buzzer"] | true;
 }
 void sendEvent(const char* type, int presetId, const char* status, const char* label) {
-  char id[41]; snprintf(id, sizeof(id), "evt_%s%lx%x", devId[0] ? devId + 4 : "x", (unsigned long)millis(), (unsigned)(esp_random() & 0xfff));
+  char id[41]; snprintf(id, sizeof(id), "evt_%s%lx%x", devId[0] ? devId + 3 : "x", (unsigned long)millis(), (unsigned)(esp_random() & 0xfff));
+  for (char* c = id; *c; c++) if (!isalnum((unsigned char)*c) && *c != '_' && *c != '-') *c = '_';   // id 只能 A–Z a–z 0–9 _ -
   JsonDocument d; d["id"] = id; d["type"] = type;
   JsonObject data = d["data"].to<JsonObject>();
   if (presetId >= 0) data["preset_id"] = presetId;
@@ -543,42 +577,51 @@ void sendEvent(const char* type, int presetId, const char* status, const char* l
   if (strcmp(type, "status")) { copyStr(lastId, id, sizeof(lastId)); copyStr(lastLabel, label, sizeof(lastLabel)); nowHM(lastAt); lastReadAt[0] = 0; }
 }
 void sendRead(const char* id) { JsonDocument d; d["id"] = id; String b; serializeJson(d, b); outPost("/read", b); }
+// ISO 时间 → epoch（UTC），用来判断是不是刚发的（勿扰扣住后放出来的旧消息不响）
+long isoEpoch(const char* s) {
+  int y, mo, d, h, mi, se; if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
+  y -= mo <= 2; long era = y / 400; long yoe = y - era * 400; long doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return (era * 146097 + doe - 719468) * 86400L + h * 3600L + mi * 60L + se;
+}
 void pushIncoming(JsonVariant ev) {
   const char* id = ev["id"] | "";
   for (int i = 0; i < qn; i++) if (!strcmp(q[i].id, id)) return;   // 去重
   if (qn >= QMAX) { memmove(&q[0], &q[1], sizeof(Inc) * (QMAX - 1)); qn--; }
   Inc& m = q[qn++];
   copyStr(m.id, id, sizeof(m.id)); m.heart = !strcmp(ev["type"] | "", "heart");
-  copyStr(m.text, ev["data"]["text"] | "", sizeof(m.text)); nowHM(m.at);
-  if (!inDnd()) { if (screen == SC_HOME) { screen = SC_OVERLAY; dirty = true; beep(m.heart ? 120 : 60); } }
+  const char* txt = ev["data"]["text"] | "";
+  if (!*txt && ev["data"]["preset_id"].is<int>()) { int i = ev["data"]["preset_id"]; txt = i >= 0 && i < nPresets ? presets[i] : "…"; }   // 只给 preset_id：照 /me 的 presets 显示
+  copyStr(m.text, txt, sizeof(m.text)); nowHM(m.at);
+  long at = isoEpoch(ev["at"] | ""); bool fresh = !timeOk() || !at || labs((long)time(nullptr) - at) < 120;
+  if (!inDnd()) { if (screen == SC_HOME) { screen = SC_OVERLAY; dirty = true; if (fresh) beep(m.heart ? 120 : 60); } }
   else if (screen == SC_HOME) drawHeader();
 }
 void uiHandle(const char* json) {
   JsonDocument m; if (deserializeJson(m, json)) return;
   const char* k = m["k"] | "";
   if (!strcmp(k, "me")) {
-    applyLink(m["link"]);
-    if (m["device"]["status"].is<const char*>()) copyStr(myStatus, m["device"]["status"], sizeof(myStatus));
+    applyMe(m.as<JsonVariant>());
     if (linked) screen = qn && !inDnd() ? SC_OVERLAY : SC_HOME;
-    else if (m["pair_code"].is<const char*>()) { copyStr(pairCode, m["pair_code"], sizeof(pairCode)); screen = SC_PAIR; }
-    else screen = SC_CLAIMED;
+    else if (claimed) screen = SC_CLAIMED;
+    else if (pairCode[0]) screen = SC_PAIR;
+    else { copyStr(statusLine, "等配对码…", sizeof(statusLine)); screen = SC_CONNECTING; }
     dirty = true;
   }
+  else if (!strcmp(k, "pair")) { copyStr(pairCode, m["code"] | "", sizeof(pairCode)); if (!linked && !claimed) { screen = SC_PAIR; dirty = true; } }
   else if (!strcmp(k, "ev")) {
     JsonVariant ev = m["event"]; const char* t = ev["type"] | "";
     if (!strcmp(t, "heart") || !strcmp(t, "message")) { if (ev["read_at"].isNull()) pushIncoming(ev); }
     else if (!strcmp(t, "read")) { if (!strcmp(ev["data"]["id"] | "", lastId)) { nowHM(lastReadAt); if (screen == SC_HOME) drawReceipt(); } }
-    else if (!strcmp(t, "status")) { copyStr(peerStatus, ev["data"]["status"] | "free", sizeof(peerStatus)); if (screen == SC_HOME) drawHeader(); }
-    else if (!strcmp(t, "presence")) {
-      JsonVariant p = ev["data"]["peer"]; peerOnline = p["online"] | false; copyStr(peerStatus, p["status"] | "free", sizeof(peerStatus));
-      if (screen == SC_HOME) drawHeader();
-    }
-    else if (!strcmp(t, "settings_changed")) { applySettings(ev["data"]["settings"]); if (screen == SC_HOME) dirty = true; }
-    else if (!strcmp(t, "link_changed")) { if (ev["data"]["claimed"] | false) { if (!linked) { screen = SC_CLAIMED; dirty = true; } } }
+    else if (!strcmp(t, "status")) { copyStr(peerStatus, ev["data"]["status"] | "free", sizeof(peerStatus)); peerOnline = true; if (screen == SC_HOME) drawHeader(); }
   }
+  else if (!strcmp(k, "dnd")) { dndOn = m["on"] | false; if (screen == SC_HOME) drawHeader(); }
   else if (!strcmp(k, "net")) { if (screen == SC_HOME) drawHeader(); }
   else if (!strcmp(k, "status")) { copyStr(statusLine, m["text"] | "", sizeof(statusLine)); if (screen == SC_CONNECTING || screen == SC_BOOT) { screen = SC_CONNECTING; dirty = true; } }
-  else if (!strcmp(k, "err")) { copyStr(toast, "慢一点 :)", sizeof(toast)); toastUntil = millis() + 1500; if (screen == SC_HOME) drawZone(0); }
+  else if (!strcmp(k, "err")) {
+    const char* e = m["error"] | "";
+    copyStr(toast, !strcmp(e, "rate_limited") ? "慢一点 :)" : !strcmp(e, "not_linked") ? "还没连成一对" : !strcmp(e, "disabled") ? "这个功能被关了" : "发送失败", sizeof(toast));
+    toastUntil = millis() + 2000; if (screen == SC_HOME) drawZone(0);
+  }
   else if (!strcmp(k, "ota")) {
     const char* st = m["state"] | "";
     if (!strcmp(st, "download")) { snprintf(otaLine, sizeof(otaLine), "更新到 %s：%d%%", (const char*)(m["version"] | ""), (int)(m["p"] | 0)); screen = SC_OTA; dirty = true; }
@@ -660,7 +703,7 @@ void loadNvs() {
   provisioned = strlen(cfgSsid) > 0;
   dprefs.begin("desk", false);
   dprefs.getString("id", devId, sizeof(devId)); dprefs.getString("secret", devSecret, sizeof(devSecret));
-  cursorN = dprefs.getUInt("cursor", 0);
+  dprefs.getString("cursor", cursorS, sizeof(cursorS));
 }
 void printInfo(const char* tag) {
   Serial.printf("RC:%s {\"role\":\"desk\",\"fw\":\"%s\",\"model\":\"%s\",\"mac\":\"%s\",\"soc\":\"%s\",\"prov\":%s,\"ssid\":\"%s\",\"ip\":\"%s\",\"hub\":\"%s\",\"device\":\"%s\",\"linked\":%s,\"ota_key\":%s}\n",
@@ -731,7 +774,6 @@ void setup() {
 void loop() {
   serialPoll();
   netDrain();
-  dndNow = inDnd();
   uint32_t now = millis();
   if (WiFi.status() != WL_CONNECTED && screen != SC_CONNECTING && screen != SC_OTA && !linked) { copyStr(statusLine, "WiFi 断了，重连中…", sizeof(statusLine)); screen = SC_CONNECTING; dirty = true; }
   handleTouch();

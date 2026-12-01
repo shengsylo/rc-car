@@ -59,7 +59,7 @@
       "status": "done"
     },
     {
-      "step": "赛道屏实机 demo：一键装 → 配对 → 跟手机虚拟屏互动",
+      "step": "赛道屏实机 demo：一键装 → 连正式 LotionHub → 网页认领 → 互发（本机 session 做）",
       "status": "todo"
     },
     {
@@ -99,6 +99,11 @@
       "text": "签名私钥现在在 Mac `~/.rcstudio/desklink-ota-key.pem`；正式要放进 GitHub Secrets，跟编进固件的公钥同一把。",
       "severity": "low",
       "open": true
+    },
+    {
+      "text": "OTA `sig` 由谁签没定：LotionHub 网页发布用他们的 key 还是我们上传 sig？固件现在内置 Mac `~/.rcstudio/desklink-ota-key.pem` 的公钥。",
+      "severity": "med",
+      "open": true
     }
   ],
   "data": [
@@ -127,7 +132,9 @@
     "studio/src/pages/Hub.tsx",
     "tools/gen_enclosure_desk.py",
     "tools/render_stl.js",
-    "projects/desk-link/enclosure/"
+    "projects/desk-link/enclosure/",
+    "HANDOFF_DESKLINK.md",
+    "desk_link/test/run.sh"
   ],
   "log": [
     {
@@ -137,6 +144,10 @@
     {
       "at": "2026-12-01",
       "text": "选高级版 AMOLED 1.64 + 550mAh，加进购物车。LotionHub 回复：long-poll、OTA 第一版就做、记录永久保存、没沙盒。照做：LinkHub 替身 30/30、固件 v0.2 31/31、Studio 发布 OTA 端到端通过、外壳 3 件 STL 初稿、方案文件更新。"
+    },
+    {
+      "at": "2026-12-01",
+      "text": "LotionHub 正式上线（desklink.md）。固件 v0.3 + 替身照正式接口改：平的事件、`/pair`、`claimed`、服务器扣勿扰、错误格式；替身 33/33、固件主机测试 33/33。`/sim` 还没测。交接给本机 session：`HANDOFF_DESKLINK.md`。"
     }
   ]
 }
